@@ -20,6 +20,7 @@ import type { DeliveryFile } from '../delivery/orders.ts'
 import { mountDevPanel, shortcutPlaces } from '../dev/DevPanel.ts'
 import { CityClient, clientUrl } from '../net/Client.ts'
 import type { NetCarRide, NetPerson, NetPlayer, SpeechMsg } from '../net/protocol.ts'
+import { readJacket, writeJacket } from '../player/jacket.ts'
 import { loadLastLocation, saveLastLocation } from '../player/lastLocation.ts'
 import { Walker } from '../player/Walker.ts'
 import { BusSet } from '../traffic/BusSet.ts'
@@ -48,6 +49,7 @@ import { type FoliageFile } from '../world/foliage.ts'
 import { Helicopter } from '../world/Helicopter.ts'
 import { tourOver } from '../world/helicopterSim.ts'
 import { aimBuilding, buildLayout, describePlace, nearbySpot, type CityLayout, type MapFile } from '../world/layout.ts'
+import { buyHint, JACKET_COLOR, paidLine, shortLine } from '../world/counter.ts'
 import { createInterior, disposeInterior, EXIT_REACH, indoorReply, nearestEntrance, type InteriorPerson, type InteriorScene } from '../world/interior.ts'
 import { toLatLon } from '../world/geo.ts'
 import { planLamps, StreetLamps } from '../world/streetlamps.ts'
@@ -78,6 +80,7 @@ export class Game {
   private readonly streetView = new StreetView()
   private readonly aimDir = new THREE.Vector3()
   private aimWait = 0
+  private readonly playerName: string
   private readonly walker: Walker
   private readonly citizensView: PuppetSet
   private readonly walkersView: PuppetSet
@@ -316,7 +319,10 @@ export class Game {
     this.cityMap = new CityMap(() => this.setMap(false))
 
     const start = loadLastLocation(this.layout)
+    this.playerName = playerName
     this.walker = new Walker(this.layout, this.camera, start, playerName)
+    const worn = readJacket(playerName)
+    if (worn) this.walker.wearShirt(worn)
     if (start.yaw !== undefined) this.walker.face(start.yaw)
     this.savedX = start.x
     this.savedZ = start.z
@@ -801,12 +807,55 @@ export class Game {
   /** Screen point of the car the chase camera is following. */
   private carScreen(): { x: number; y: number } {
     const pos = this.walker.mesh.position
-    const point = new THREE.Vector3(pos.x, pos.y + 1.15, pos.z)
+    return this.screenAt(pos.x, pos.y + 1.15, pos.z)
+  }
+
+  private screenAt(x: number, y: number, z: number): { x: number; y: number } {
+    const point = new THREE.Vector3(x, y, z)
     point.project(this.camera)
     return {
       x: (point.x * 0.5 + 0.5) * window.innerWidth,
       y: (-point.y * 0.5 + 0.5) * window.innerHeight,
     }
+  }
+
+  /** F at the counter. The door still leaves, and a short pocket says the price without spending. */
+  private tryBuy(): void {
+    const visit = this.visit
+    const offer = visit?.offer
+    const seller = visit?.plan.seller
+    if (!visit || !offer || seller === null || seller === undefined) return
+    const near = this.nearestInside()
+    if (!near || near.index !== seller || near.dist > this.peopleFile.talkRange) return
+    const person = visit.plan.people[seller]
+    if (!person) return
+    const into = this.screenAt(person.x, 1.2, person.z)
+    if (!this.hud.spend(offer.price, into)) {
+      this.sayClerk(seller, shortLine(offer))
+      return
+    }
+    this.ambience.coin(0.92)
+    if (offer.carry === 'jacket') {
+      this.walker.carry(null)
+      this.walker.wearShirt(JACKET_COLOR)
+      writeJacket(this.playerName, JACKET_COLOR)
+    } else {
+      this.walker.carry(offer.carry)
+    }
+    this.sayClerk(seller, paidLine(offer))
+  }
+
+  private sayClerk(index: number, text: string): void {
+    const visit = this.visit
+    const person = visit?.plan.people[index]
+    if (!visit || !person) return
+    this.hud.pushLine(person.name, text)
+    this.hud.setSubtitle(person.name, text)
+    this.wordnet.hear(text)
+    visit.figures[index]?.setBubble(text)
+    if (!this.hear) return
+    const token = this.startTalk()
+    speak(text, person.voice, () => this.stopTalk(token))
   }
 
   /** The bump moves the driven car. Keep the player on it, at the new speed. */
@@ -1027,6 +1076,7 @@ export class Game {
     if (this.walker.flying) return
     if (this.visit) {
       if (this.atInsideDoor()) this.leaveBuilding()
+      else this.tryBuy()
       return
     }
     if (this.walker.driving) {
@@ -1209,6 +1259,10 @@ export class Game {
     const near = this.nearestInside()
     if (near && near.dist <= this.peopleFile.talkRange) {
       this.hud.setPlaceholder(`Talk to ${near.person.name}`)
+      const offer = this.visit.offer
+      if (offer && this.visit.plan.seller === near.index) {
+        return `${near.person.name} is close · E to talk · ${buyHint(offer)}`
+      }
       return `${near.person.name} is close · E to talk`
     }
     this.hud.setPlaceholder(this.visit.plan.title)

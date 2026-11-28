@@ -222,6 +222,24 @@ export class Hud {
     if (this.orderAway.textContent !== text) this.orderAway.textContent = text
   }
 
+  /** Take dollars for a counter purchase. False when the pocket is short, and the total stays. */
+  spend(amount: number, into: { x: number; y: number }): boolean {
+    if (amount < 1 || this.cash < amount) return false
+    this.cash -= amount
+    this.score.textContent = `$${this.cash}`
+    writeCash(this.cashKey, this.cash)
+    const pop = document.createElement('div')
+    pop.className = 'cash-float spent'
+    const base = document.createElement('strong')
+    base.textContent = `-$${amount}`
+    pop.append(base)
+    pop.addEventListener('animationend', () => pop.remove())
+    this.cashPop.append(pop)
+    const from = this.score.getBoundingClientRect()
+    this.flyCoins(from.left + from.width / 2, from.top + from.height / 2, into.x, into.y, 5, 0)
+    return true
+  }
+
   addPay(fare: number, tip: number): void {
     this.cash += fare + tip
     this.score.textContent = `$${this.cash}`
@@ -251,8 +269,10 @@ export class Hud {
     const into = this.handlers.coinInto?.()
     if (!into) return
     const box = from.getBoundingClientRect()
-    const sx = box.left + box.width / 2
-    const sy = box.top + box.height / 2
+    this.flyCoins(box.left + box.width / 2, box.top + box.height / 2, into.x, into.y, count, delay)
+  }
+
+  private flyCoins(sx: number, sy: number, dx: number, dy: number, count: number, delay: number): void {
     for (let i = 0; i < count; i++) {
       const coin = document.createElement('div')
       coin.className = 'pay-coin'
@@ -265,8 +285,8 @@ export class Hud {
       const wait = delay + i * 45
       window.setTimeout(() => {
         coin.style.transition = `left ${ms}ms cubic-bezier(0.2, 0.65, 0.2, 1), top ${ms}ms cubic-bezier(0.15, 0.55, 0.2, 1)`
-        coin.style.left = `${into.x + spread * 0.25}px`
-        coin.style.top = `${into.y}px`
+        coin.style.left = `${dx + spread * 0.25}px`
+        coin.style.top = `${dy}px`
       }, wait)
       window.setTimeout(() => coin.remove(), wait + ms + 60)
     }

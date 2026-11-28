@@ -9,6 +9,10 @@ export type Figure = {
   /** Advance the pose. True when a foot plants during this step. */
   update(dt: number, speed: number): boolean
   setBubble(text: string | null): void
+  /** Recolor the shirt, as when a jacket is bought. */
+  setShirt(color: string): void
+  /** A cup or a bag in the hand. Null sets it down. */
+  hold(kind: 'cup' | 'bag' | null): void
   dispose(): void
 }
 
@@ -77,6 +81,7 @@ export function createFigure(
   const root = new THREE.Group()
   root.name = opts.name
   root.add(model)
+  let held: THREE.Group | null = null
 
   const name = opts.showName ? nameSprite(opts.name) : null
   if (name) root.add(name)
@@ -117,7 +122,27 @@ export function createFigure(
       bubble.visible = true
       materials.push(texture)
     },
+    setShirt(color) {
+      model.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return
+        const list = Array.isArray(obj.material) ? obj.material : [obj.material]
+        for (const material of list) {
+          if (!(material instanceof THREE.MeshStandardMaterial)) continue
+          if (COLOR_SLOT[material.name] !== 'shirt') continue
+          material.color.set(color)
+        }
+      })
+    },
+    hold(kind) {
+      dropHeld(held)
+      held = null
+      if (!kind) return
+      held = kind === 'cup' ? cupMesh() : bagMesh()
+      root.add(held)
+    },
     dispose() {
+      dropHeld(held)
+      held = null
       mixer.stopAllAction()
       for (const item of materials) item.dispose()
       const nameMat = name?.material
@@ -229,6 +254,47 @@ function loop(action: THREE.AnimationAction): THREE.AnimationAction {
   action.setLoop(THREE.LoopRepeat, Infinity)
   action.clampWhenFinished = false
   return action
+}
+
+function dropHeld(group: THREE.Group | null): void {
+  if (!group) return
+  group.removeFromParent()
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return
+    obj.geometry.dispose()
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material]
+    for (const material of list) material.dispose()
+  })
+}
+
+/** A takeaway cup, held at the right side. */
+function cupMesh(): THREE.Group {
+  const group = new THREE.Group()
+  const cup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04, 0.032, 0.12, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.62 }),
+  )
+  const lid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.042, 0.042, 0.02, 8),
+    new THREE.MeshStandardMaterial({ color: 0x6b3a2a, roughness: 0.5 }),
+  )
+  lid.position.y = 0.065
+  cup.add(lid)
+  group.add(cup)
+  group.position.set(0.24, 0.95, 0.16)
+  return group
+}
+
+/** A paper bag, held at the right side. */
+function bagMesh(): THREE.Group {
+  const group = new THREE.Group()
+  const bag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.18, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0xd7c4a3, roughness: 0.86 }),
+  )
+  group.add(bag)
+  group.position.set(0.26, 0.9, 0.16)
+  return group
 }
 
 function paint(

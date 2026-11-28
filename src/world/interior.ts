@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createFigure, type Figure } from '../actors/figure.ts'
 import type { PersonVoice } from '../actors/peopleSim.ts'
 import { greetingLine, localReply } from '../dialog/fallback.ts'
+import { counterOffer, type CounterOffer } from './counter.ts'
 import type { Disc } from '../traffic/bodies.ts'
 import { buildingsNear, type CityLayout, type MapBuilding } from './layout.ts'
 import type { Business } from './storefronts.ts'
@@ -45,12 +46,15 @@ export type InteriorPlan = {
   enterZ: number
   people: InteriorPerson[]
   blockers: Disc[]
+  /** The person at the counter, or null when the room does not sell. */
+  seller: number | null
 }
 
 export type InteriorScene = {
   group: THREE.Group
   plan: InteriorPlan
   figures: Figure[]
+  offer: CounterOffer | null
 }
 
 /** How close you must stand to a street door. */
@@ -202,6 +206,7 @@ export function planInterior(index: number, kind: InteriorKind, title: string): 
     blockers.push({ x: person.x, z: person.z, r: 0.42, id: person.id })
     return person
   })
+  const seller = sellerOf(kind, people)
   return {
     kind,
     title,
@@ -215,6 +220,7 @@ export function planInterior(index: number, kind: InteriorKind, title: string): 
     enterZ: minZ + 4.6,
     people,
     blockers,
+    seller,
   }
 }
 
@@ -270,6 +276,11 @@ export function indoorReply(person: { id: string; name: string; role: string }, 
 export function createInterior(index: number, building: MapBuilding, businesses: readonly Business[]): InteriorScene {
   const found = classifyBuilding(building, businesses)
   const plan = planInterior(index, found.kind, found.title)
+  const offer = counterOffer({
+    businessKind: businessAt(building, businesses)?.kind ?? null,
+    title: found.title,
+    room: found.kind,
+  })
   const group = buildRoom(plan)
   const figures = plan.people.map((person) => {
     const fig = createFigure({
@@ -287,7 +298,7 @@ export function createInterior(index: number, building: MapBuilding, businesses:
     group.add(fig.root)
     return fig
   })
-  return { group, plan, figures }
+  return { group, plan, figures, offer }
 }
 
 export function disposeInterior(scene: InteriorScene): void {
@@ -452,6 +463,16 @@ function furnitureDisc(x: number, z: number, w: number, d: number, id: string): 
   const r = (alongX ? d : w) / 2
   const len = Math.max(0, (alongX ? w : d) / 2 - r)
   return { x, z, r, len, yaw: alongX ? Math.PI / 2 : 0, id }
+}
+
+/** The person standing nearest the back counter. Homes and offices have no seller. */
+function sellerOf(kind: InteriorKind, people: readonly InteriorPerson[]): number | null {
+  if ((kind !== 'shop' && kind !== 'restaurant') || people.length === 0) return null
+  let index = 0
+  for (let i = 1; i < people.length; i++) {
+    if (people[i]!.z > people[index]!.z) index = i
+  }
+  return index
 }
 
 function namedKind(text: string): InteriorKind | null {

@@ -144,7 +144,17 @@ export class Walker {
     for (const post of posts) this.posts.add({ x: post.x, z: post.z, r: post.r })
   }
 
+  wearShirt(color: string): void {
+    this.figure.setShirt(color)
+  }
+
+  /** A cup or a bag. Null sets it down. */
+  carry(kind: 'cup' | 'bag' | null): void {
+    this.figure.hold(kind)
+  }
+
   beginDrive(x: number, z: number, yaw: number): void {
+    this.carry(null)
     this.driveMode = true
     this.rideMode = false
     this.flyMode = false
@@ -162,6 +172,7 @@ export class Walker {
   }
 
   beginRide(x: number, z: number, yaw: number): void {
+    this.carry(null)
     this.rideMode = true
     this.driveMode = false
     this.flyMode = false

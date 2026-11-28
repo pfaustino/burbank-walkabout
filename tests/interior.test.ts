@@ -87,6 +87,14 @@ describe('building interiors', () => {
     const home = planInterior(1, 'residential', 'Home')
     const hall = planInterior(1, 'civic', 'Hall')
     expect(hall.maxX - hall.minX).toBeGreaterThan(home.maxX - home.minX)
+    const shop = planInterior(4, 'shop', 'Shop')
+    const seller = shop.people[shop.seller ?? -1]
+    expect(seller).toBeTruthy()
+    expect(seller!.z).toBe(Math.max(...shop.people.map((person) => person.z)))
+    expect(home.seller).toBeNull()
+    expect(hall.seller).toBeNull()
+    const diner = planInterior(2, 'restaurant', 'Diner')
+    expect(diner.people[diner.seller ?? -1]?.z).toBe(Math.max(...diner.people.map((person) => person.z)))
   })
 
   it('rebuilds the same indoor person from their id', () => {

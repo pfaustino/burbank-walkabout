@@ -45,7 +45,7 @@ Look at a building and a window on the left shows that block in Google Street Vi
 
 **F** picks whichever stopped vehicle is closer. Say something with nobody close and it goes to other players within earshot, still as text, spoken on their machine if Hear is on.
 
-Walk up to a building and press **E** to go inside. The room matches the place: a home, a restaurant, an office, a shop, a hotel lobby, or a civic hall. People inside will talk. Press **E** by the door to step back out.
+Walk up to a building and press **F** to go inside. The room matches the place: a home, a restaurant, an office, a shop, a hotel lobby, or a civic hall. People inside will talk. **E** talks. **F** by the door steps back out. At a cafe, bakery, restaurant, bar, market, or clothing shop, stand by the counter and **F** buys the one thing on the line. A coffee, a pastry, or a scoop is $3. A plate or a drink is $6. A cold drink is $2. A jacket is $18, and it stays on your shirt. Food and drink stay in your hand until you drive, board a bus, or buy something else.
 
 ## Driving
 

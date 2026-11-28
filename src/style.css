@@ -330,6 +330,10 @@ html, body, #app {
   color: #3ddc84;
 }
 
+.cash-float.spent strong {
+  color: #f0c14d;
+}
+
 .cash-float span {
   display: block;
   margin-top: 2px;
