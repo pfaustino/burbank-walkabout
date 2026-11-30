@@ -3,6 +3,7 @@ tmp-burbank-*
 *.log
 npm-debug.log*
 node_modules
+.cache
 dist
 dist-ssr
 *.local

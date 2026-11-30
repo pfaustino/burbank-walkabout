@@ -1,0 +1,189 @@
+[
+  {
+    "id": "Adults/Female_Adult_01",
+    "name": "Female Adult 01",
+    "folder": "Female_Adult_01",
+    "category": "Adults",
+    "gender": "female",
+    "textures": [
+      "f001_body_color.tga",
+      "f001_body_normal.tga",
+      "f001_body_specular.tga",
+      "f001_head_color.tga",
+      "f001_head_normal.tga",
+      "f001_head_normal_wrinkle.tga",
+      "f001_head_specular.tga",
+      "f001_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Female_Adult_04",
+    "name": "Female Adult 04",
+    "folder": "Female_Adult_04",
+    "category": "Adults",
+    "gender": "female",
+    "textures": [
+      "f004_body_color.tga",
+      "f004_body_normal.tga",
+      "f004_body_specular.tga",
+      "f004_head_color.tga",
+      "f004_head_normal.tga",
+      "f004_head_specular.tga",
+      "f004_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Female_Adult_07",
+    "name": "Female Adult 07",
+    "folder": "Female_Adult_07",
+    "category": "Adults",
+    "gender": "female",
+    "textures": [
+      "f007_body_color.tga",
+      "f007_body_normal.tga",
+      "f007_body_specular.tga",
+      "f007_head_color.tga",
+      "f007_head_normal.tga",
+      "f007_head_specular.tga",
+      "f007_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Female_Adult_10",
+    "name": "Female Adult 10",
+    "folder": "Female_Adult_10",
+    "category": "Adults",
+    "gender": "female",
+    "textures": [
+      "f201_body_color.tga",
+      "f201_body_normal.tga",
+      "f201_body_specular.tga",
+      "f201_head_color.tga",
+      "f201_head_normal.tga",
+      "f201_head_specular.tga",
+      "f201_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Female_Adult_13",
+    "name": "Female Adult 13",
+    "folder": "Female_Adult_13",
+    "category": "Adults",
+    "gender": "female",
+    "textures": [
+      "f019_body_color.tga",
+      "f019_body_normal.tga",
+      "f019_body_specular.tga",
+      "f019_head_color.tga",
+      "f019_head_normal.tga",
+      "f019_head_specular.tga",
+      "f019_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Female_Adult_16",
+    "name": "Female Adult 16",
+    "folder": "Female_Adult_16",
+    "category": "Adults",
+    "gender": "female",
+    "textures": [
+      "f204_color.tga",
+      "f204_normal.tga",
+      "f204_specular.tga"
+    ]
+  },
+  {
+    "id": "Adults/Male_Adult_01",
+    "name": "Male Adult 01",
+    "folder": "Male_Adult_01",
+    "category": "Adults",
+    "gender": "male",
+    "textures": [
+      "m002_body_color.tga",
+      "m002_body_normal.tga",
+      "m002_body_specular.tga",
+      "m002_head_color.tga",
+      "m002_head_normal.tga",
+      "m002_head_specular.tga",
+      "m002_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Male_Adult_04",
+    "name": "Male Adult 04",
+    "folder": "Male_Adult_04",
+    "category": "Adults",
+    "gender": "male",
+    "textures": [
+      "m006_body_color.tga",
+      "m006_body_normal.tga",
+      "m006_body_specular.tga",
+      "m006_head_color.tga",
+      "m006_head_normal.tga",
+      "m006_head_specular.tga",
+      "m006_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Male_Adult_07",
+    "name": "Male Adult 07",
+    "folder": "Male_Adult_07",
+    "category": "Adults",
+    "gender": "male",
+    "textures": [
+      "m013_body_color.tga",
+      "m013_body_normal.tga",
+      "m013_body_specular.tga",
+      "m013_head_color.tga",
+      "m013_head_normal.tga",
+      "m013_head_specular.tga",
+      "m013_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Male_Adult_10",
+    "name": "Male Adult 10",
+    "folder": "Male_Adult_10",
+    "category": "Adults",
+    "gender": "male",
+    "textures": [
+      "m024_body_color.tga",
+      "m024_body_normal.tga",
+      "m024_body_specular.tga",
+      "m024_head_color.tga",
+      "m024_head_normal.tga",
+      "m024_head_specular.tga",
+      "m024_opacity_color.tga"
+    ]
+  },
+  {
+    "id": "Adults/Male_Adult_14",
+    "name": "Male Adult 14",
+    "folder": "Male_Adult_14",
+    "category": "Adults",
+    "gender": "male",
+    "textures": [
+      "m012_body_color.tga",
+      "m012_body_normal.tga",
+      "m012_body_specular.tga",
+      "m012_head_color.tga",
+      "m012_head_normal.tga",
+      "m012_head_specular.tga"
+    ]
+  },
+  {
+    "id": "Adults/Male_Adult_18",
+    "name": "Male Adult 18",
+    "folder": "Male_Adult_18",
+    "category": "Adults",
+    "gender": "male",
+    "textures": [
+      "m023_body_color.tga",
+      "m023_body_normal.tga",
+      "m023_body_specular.tga",
+      "m023_head_color.tga",
+      "m023_head_normal.tga",
+      "m023_head_specular.tga"
+    ]
+  }
+]

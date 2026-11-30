@@ -3,7 +3,7 @@
 | Asset | Source | License | Notes |
 |-------|--------|---------|-------|
 | Downtown buildings, streets, parks | `data/map.json`, built by `scripts/build-map.mjs` | [ODbL](https://opendatacommons.org/licenses/odbl/) © OpenStreetMap contributors | Real footprints and heights for a downtown slice. Not public domain. Not the City of Burbank / LARIAC survey layer. |
-| People | `public/models/man.glb`, `public/models/woman.glb` | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Quaternius, via [Poly Pizza man](https://poly.pizza/m/HMnuH5geEG) and [woman casual](https://poly.pizza/m/jpKRgGDxhk) | Rigged idle, walk, and run. Shirt, pants, skin, and hair are recolored in the game. Not the World of Wardom character exports. |
+| People | Microsoft Rocketbox adults via Microsoft-Rocketbox-UI, from [microsoft/Microsoft-Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | MIT, Microsoft. Cite Gonzalez-Franco et al., “The Rocketbox Library and the Utility of Freely Available Rigged Avatars,” Frontiers in Virtual Reality, 2020. | Twelve adult bodies. Idle, walk, and run are shared clips. A bought jacket tints the body texture. |
 | Voices | Browser speech synthesis and recognition | n/a | Client only |
 
 No downloaded models or audio.

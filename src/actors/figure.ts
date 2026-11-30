@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
+import { loadRetargetedClip } from '../rocketbox/loadClip.ts'
+import { cloneTemplate, loadTemplate } from '../rocketbox/loadModel.ts'
+import type { CharacterRecord, Gender } from '../rocketbox/types.ts'
+import rosterJson from '../rocketbox/roster.json'
 import type { PersonVoice } from './peopleSim.ts'
 import { footfalls } from './stride.ts'
 
@@ -9,7 +11,7 @@ export type Figure = {
   /** Advance the pose. True when a foot plants during this step. */
   update(dt: number, speed: number): boolean
   setBubble(text: string | null): void
-  /** Recolor the shirt, as when a jacket is bought. */
+  /** Tint the clothed body, as when a jacket is bought. */
   setShirt(color: string): void
   /** A cup or a bag in the hand. Null sets it down. */
   hold(kind: 'cup' | 'bag' | null): void
@@ -32,43 +34,47 @@ type ClipSet = {
 }
 
 const TARGET_HEIGHT = 1.72
-const SHOE = '#1c1c1c'
+/** In-place speed of the Rocketbox walk and run clips, in metres per second. */
+const WALK_SPEED = 1.21
+const RUN_SPEED = 3.17
+/** Bones stay in centimeters. The avatar root is scaled down to metres. */
+const BONE_SCALE = 100
 
-const COLOR_SLOT: Record<string, keyof BodyColors | 'socks'> = {
-  Shirt: 'shirt',
-  Pants: 'pants',
-  Socks: 'socks',
-  Skin: 'skin',
-  Hair: 'hair',
-  HairBase: 'hair',
-  Shoes: 'shoes',
+const CLIPS: Record<Gender, { idle: string; walk: string; run: string }> = {
+  female: {
+    idle: 'Assets/Animations/all_animations_max_motextr_static/f_idle_neutral_01.max.fbx',
+    walk: 'Assets/Animations/all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx',
+    run: 'Assets/Animations/all_animations_max_motextr_xy/f_run_neutral.max.fbx',
+  },
+  male: {
+    idle: 'Assets/Animations/all_animations_max_motextr_static/m_idle_neutral_01.max.fbx',
+    walk: 'Assets/Animations/all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx',
+    run: 'Assets/Animations/all_animations_max_motextr_xy/m_run_neutral.max.fbx',
+  },
 }
 
-let bodies: Record<PersonVoice, ClipSet> | null = null
+const roster = rosterJson as CharacterRecord[]
+let bodies: Record<PersonVoice, ClipSet[]> | null = null
 
-/** Load the shared man and woman meshes once, before any figure is built. */
+/** Load the shared Rocketbox bodies once, before any figure is built. */
 export async function preloadFigures(): Promise<void> {
   if (bodies) return
-  const loader = new GLTFLoader()
-  const base = import.meta.env.BASE_URL
-  const [man, woman] = await Promise.all([
-    loader.loadAsync(`${base}models/man.glb`),
-    loader.loadAsync(`${base}models/woman.glb`),
-  ])
-  separateMaleShoes(man.scene)
-  bodies = {
-    male: prepare(man.scene, man.animations),
-    female: prepare(woman.scene, woman.animations),
+  const loaded = await Promise.all(roster.map((character) => loadBody(character)))
+  const next: Record<PersonVoice, ClipSet[]> = { female: [], male: [] }
+  for (const body of loaded) next[body.gender].push(body)
+  if (next.female.length === 0 || next.male.length === 0) {
+    throw new Error('Rocketbox roster needs a female and a male character')
   }
+  bodies = next
 }
 
 export function createFigure(
   opts: BodyColors & { name: string; voice: PersonVoice; showName: boolean; castShadow?: boolean },
 ): Figure {
   if (!bodies) throw new Error('Call preloadFigures() before creating people')
-  const source = bodies[opts.voice]
-  const model = cloneSkeleton(source.scene)
-  const materials = paint(model, opts)
+  const source = pickBody(opts.voice, opts.name)
+  const model = cloneTemplate(source.scene)
+  const materials = paint(model, opts.castShadow !== false)
   const mixer = new THREE.AnimationMixer(model)
   const actions = {
     idle: loop(mixer.clipAction(source.idle)),
@@ -101,8 +107,8 @@ export function createFigure(
         mode = next
       }
       const action = actions[mode]
-      if (mode === 'walk') action.timeScale = THREE.MathUtils.clamp(speed / 1.35, 0.85, 1.45)
-      if (mode === 'run') action.timeScale = THREE.MathUtils.clamp(speed / 4.2, 0.9, 1.55)
+      if (mode === 'walk') action.timeScale = THREE.MathUtils.clamp(speed / WALK_SPEED, 0.85, 1.45)
+      if (mode === 'run') action.timeScale = THREE.MathUtils.clamp(speed / RUN_SPEED, 0.9, 1.55)
       const before = action.time
       const duration = action.getClip().duration
       mixer.update(dt)
@@ -123,22 +129,22 @@ export function createFigure(
       materials.push(texture)
     },
     setShirt(color) {
-      model.traverse((obj) => {
-        if (!(obj instanceof THREE.Mesh)) return
-        const list = Array.isArray(obj.material) ? obj.material : [obj.material]
-        for (const material of list) {
-          if (!(material instanceof THREE.MeshStandardMaterial)) continue
-          if (COLOR_SLOT[material.name] !== 'shirt') continue
-          material.color.set(color)
-        }
-      })
+      tintBody(model, color)
     },
     hold(kind) {
       dropHeld(held)
       held = null
       if (!kind) return
       held = kind === 'cup' ? cupMesh() : bagMesh()
-      root.add(held)
+      const hand = model.getObjectByName('Bip01_R_Hand')
+      if (hand) {
+        held.scale.setScalar(BONE_SCALE)
+        held.position.set(0, 8, 6)
+        hand.add(held)
+      } else {
+        held.position.set(0.24, 0.95, 0.16)
+        root.add(held)
+      }
     },
     dispose() {
       dropHeld(held)
@@ -154,100 +160,53 @@ export function createFigure(
   }
 }
 
-/** The man file stores the shoes in the Eyes primitive. Split them so shoe color leaves the eyes alone. */
-function separateMaleShoes(root: THREE.Object3D): void {
-  const found: THREE.SkinnedMesh[] = []
-  root.traverse((obj) => {
-    if (obj instanceof THREE.SkinnedMesh) found.push(obj)
-  })
-  for (const mesh of found) {
-    const material = mesh.material
-    if (Array.isArray(material) || material.name !== 'Eyes' || !mesh.geometry.index) continue
-    const head = mesh.skeleton.bones.findIndex((bone) => bone.name === 'Head')
-    if (head < 0) continue
-    const geo = mesh.geometry
-    const index = geo.index
-    const skinIndex = geo.getAttribute('skinIndex')
-    const skinWeight = geo.getAttribute('skinWeight')
-    if (!index || !skinIndex || !skinWeight) continue
-    const eyeVert = new Uint8Array(skinIndex.count)
-    for (let i = 0; i < skinIndex.count; i++) {
-      let best = 0
-      let weight = -1
-      for (let k = 0; k < skinWeight.itemSize; k++) {
-        const w = skinWeight.getComponent(i, k)
-        if (w > weight) {
-          weight = w
-          best = skinIndex.getComponent(i, k)
-        }
-      }
-      eyeVert[i] = best === head ? 1 : 0
-    }
-    const eyeTris: number[] = []
-    const shoeTris: number[] = []
-    for (let t = 0; t < index.count; t += 3) {
-      const tri = [index.getX(t), index.getX(t + 1), index.getX(t + 2)]
-      const eyes = (eyeVert[tri[0]!] ?? 0) + (eyeVert[tri[1]!] ?? 0) + (eyeVert[tri[2]!] ?? 0)
-      ;(eyes >= 2 ? eyeTris : shoeTris).push(tri[0]!, tri[1]!, tri[2]!)
-    }
-    if (shoeTris.length === 0) continue
-    const shoes = new THREE.SkinnedMesh(sliceGeometry(geo, shoeTris), material.clone())
-    shoes.material.name = 'Shoes'
-    shoes.name = `${mesh.name}_Shoes`
-    shoes.bind(mesh.skeleton, mesh.bindMatrix)
-    mesh.parent?.add(shoes)
-    mesh.geometry = sliceGeometry(geo, eyeTris)
-    geo.dispose()
+async function loadBody(character: CharacterRecord): Promise<ClipSet & { gender: Gender }> {
+  const scene = await loadTemplate(character)
+  const clips = CLIPS[character.gender]
+  const [idle, walk, run] = await Promise.all([
+    loadRetargetedClip(clips.idle, scene, 'idle'),
+    loadRetargetedClip(clips.walk, scene, 'walk'),
+    loadRetargetedClip(clips.run, scene, 'run'),
+  ])
+  pinLocomotion(walk.clip)
+  pinLocomotion(run.clip)
+  plant(scene)
+  return { gender: character.gender, scene, idle: idle.clip, walk: walk.clip, run: run.clip }
+}
+
+function pickBody(voice: PersonVoice, name: string): ClipSet {
+  const list = bodies?.[voice]
+  if (!list || list.length === 0) throw new Error(`No ${voice} Rocketbox body`)
+  return list[hashName(name) % list.length]!
+}
+
+function hashName(name: string): number {
+  let hash = 0
+  for (let i = 0; i < name.length; i++) hash = (Math.imul(hash, 33) + name.charCodeAt(i)) >>> 0
+  return hash
+}
+
+/** The walk and run files travel forward. The game moves the person, so the root stays put. */
+function pinLocomotion(clip: THREE.AnimationClip): void {
+  const track = clip.tracks.find((entry) => entry.name === 'Bip01.position')
+  if (!track || track.values.length < 3) return
+  const x = track.values[0] ?? 0
+  const z = track.values[2] ?? 0
+  for (let i = 0; i < track.values.length; i += 3) {
+    track.values[i] = x
+    track.values[i + 2] = z
   }
 }
 
-function sliceGeometry(source: THREE.BufferGeometry, tris: number[]): THREE.BufferGeometry {
-  const map = new Map<number, number>()
-  const index: number[] = []
-  for (const src of tris) {
-    let dst = map.get(src)
-    if (dst === undefined) {
-      dst = map.size
-      map.set(src, dst)
-    }
-    index.push(dst)
-  }
-  const order = [...map.keys()]
-  const geo = new THREE.BufferGeometry()
-  for (const name of ['position', 'normal', 'skinIndex', 'skinWeight'] as const) {
-    const attr = source.getAttribute(name)
-    if (!attr) continue
-    const item = attr.itemSize
-    const array = new (attr.array.constructor as new (length: number) => typeof attr.array)(order.length * item)
-    for (let i = 0; i < order.length; i++) {
-      const src = order[i]!
-      for (let k = 0; k < item; k++) array[i * item + k] = attr.getComponent(src, k)
-    }
-    geo.setAttribute(name, new THREE.BufferAttribute(array, item))
-  }
-  geo.setIndex(index)
-  return geo
-}
-
-function prepare(scene: THREE.Group, clips: THREE.AnimationClip[]): ClipSet {
-  scene.updateMatrixWorld(true)
-  const box = new THREE.Box3().setFromObject(scene)
+function plant(model: THREE.Object3D): void {
+  model.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(model)
   const height = box.max.y - box.min.y
-  const scale = TARGET_HEIGHT / height
-  scene.scale.multiplyScalar(scale)
-  scene.position.y -= box.min.y * scale
-  return {
-    scene,
-    idle: clipNamed(clips, 'idle'),
-    walk: clipNamed(clips, 'walk'),
-    run: clipNamed(clips, 'run'),
+  if (height > 0.05 && Math.abs(height - TARGET_HEIGHT) > 0.02) {
+    model.scale.multiplyScalar(TARGET_HEIGHT / height)
+    model.updateMatrixWorld(true)
   }
-}
-
-function clipNamed(clips: THREE.AnimationClip[], suffix: string): THREE.AnimationClip {
-  const clip = clips.find((entry) => new RegExp(`[_|]${suffix}$`, 'i').test(entry.name))
-  if (!clip) throw new Error(`Character file has no ${suffix} animation`)
-  return clip
+  model.position.y -= new THREE.Box3().setFromObject(model).min.y
 }
 
 function loop(action: THREE.AnimationAction): THREE.AnimationAction {
@@ -267,7 +226,7 @@ function dropHeld(group: THREE.Group | null): void {
   })
 }
 
-/** A takeaway cup, held at the right side. */
+/** A takeaway cup, held in the right hand. */
 function cupMesh(): THREE.Group {
   const group = new THREE.Group()
   const cup = new THREE.Mesh(
@@ -281,11 +240,10 @@ function cupMesh(): THREE.Group {
   lid.position.y = 0.065
   cup.add(lid)
   group.add(cup)
-  group.position.set(0.24, 0.95, 0.16)
   return group
 }
 
-/** A paper bag, held at the right side. */
+/** A paper bag, held in the right hand. */
 function bagMesh(): THREE.Group {
   const group = new THREE.Group()
   const bag = new THREE.Mesh(
@@ -293,48 +251,36 @@ function bagMesh(): THREE.Group {
     new THREE.MeshStandardMaterial({ color: 0xd7c4a3, roughness: 0.86 }),
   )
   group.add(bag)
-  group.position.set(0.26, 0.9, 0.16)
   return group
 }
 
-function paint(
-  model: THREE.Object3D,
-  colors: BodyColors & { castShadow?: boolean },
-): { dispose(): void }[] {
+function paint(model: THREE.Object3D, shadow: boolean): { dispose(): void }[] {
   const made: { dispose(): void }[] = []
-  const shadow = colors.castShadow !== false
   model.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return
     obj.castShadow = shadow
-    obj.frustumCulled = !shadow
+    obj.frustumCulled = false
     const list = Array.isArray(obj.material) ? obj.material : [obj.material]
-    const painted = list.map((material) => recolor(material, colors, made))
+    const painted = list.map((material) => {
+      const copy = material.clone()
+      made.push(copy)
+      return copy
+    })
     obj.material = painted.length === 1 ? painted[0]! : painted
   })
   return made
 }
 
-function recolor(
-  source: THREE.Material,
-  colors: BodyColors,
-  made: { dispose(): void }[],
-): THREE.Material {
-  const material = source.clone()
-  made.push(material)
-  if (!(material instanceof THREE.MeshStandardMaterial)) return material
-  const slot = COLOR_SLOT[material.name]
-  if (!slot) return material
-  material.color.set(tint(colors, slot))
-  material.metalness = 0
-  material.roughness = slot === 'skin' ? 0.62 : 0.74
-  return material
-}
-
-/** The man mesh has no shoe piece. His socks are the shoes. Named people keep black shoes and pants-colored socks. */
-function tint(colors: BodyColors, slot: keyof BodyColors | 'shoes' | 'socks'): string {
-  if (slot === 'shoes') return colors.shoes ?? SHOE
-  if (slot === 'socks') return colors.shoes ?? colors.pants
-  return colors[slot]
+function tintBody(model: THREE.Object3D, color: string): void {
+  model.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material]
+    for (const material of list) {
+      if (!/body/i.test(material.name) || /head|opacity/i.test(material.name)) continue
+      if (!('color' in material) || !(material.color instanceof THREE.Color)) continue
+      material.color.set(color)
+    }
+  })
 }
 
 function nameSprite(name: string): THREE.Sprite {

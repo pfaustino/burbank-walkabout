@@ -1,4 +1,5 @@
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { serveRocketbox } from './rocketboxAssets.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, sep } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
@@ -429,6 +430,12 @@ function openStreet(): WebSocketServer {
 }
 
 function serveWeb(req: IncomingMessage, res: ServerResponse): void {
+  void serveRocketbox(req, res).then((handled) => {
+    if (!handled) serveSite(req, res)
+  })
+}
+
+function serveSite(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url || '/', 'http://127.0.0.1')
   if (url.pathname === '/ws') {
     res.writeHead(426)
