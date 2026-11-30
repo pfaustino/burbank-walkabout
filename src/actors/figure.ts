@@ -164,9 +164,9 @@ async function loadBody(character: CharacterRecord): Promise<ClipSet & { gender:
   const scene = await loadTemplate(character)
   const clips = CLIPS[character.gender]
   const [idle, walk, run] = await Promise.all([
-    loadRetargetedClip(clips.idle, scene, 'idle'),
-    loadRetargetedClip(clips.walk, scene, 'walk'),
-    loadRetargetedClip(clips.run, scene, 'run'),
+    loadRetargetedClip(clips.idle, scene, 'idle', 'absolute'),
+    loadRetargetedClip(clips.walk, scene, 'walk', 'absolute'),
+    loadRetargetedClip(clips.run, scene, 'run', 'absolute'),
   ])
   pinLocomotion(walk.clip)
   pinLocomotion(run.clip)

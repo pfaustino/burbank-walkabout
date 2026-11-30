@@ -22,12 +22,17 @@ type RawClip = {
 const rawClips = new Map<string, Promise<RawClip>>();
 const retargeted = new Map<string, Promise<RetargetedClip>>();
 
-export function loadRetargetedClip(relativePath: string, root: Object3D, name: string): Promise<RetargetedClip> {
-  const key = `${relativePath}|${skeletonKey(root)}|${name}`;
+export function loadRetargetedClip(
+  relativePath: string,
+  root: Object3D,
+  name: string,
+  rotations: 'delta' | 'absolute' = 'delta',
+): Promise<RetargetedClip> {
+  const key = `${relativePath}|${skeletonKey(root)}|${name}|${rotations}`;
   const existing = retargeted.get(key);
   if (existing) return existing;
   const pending = loadRawClip(relativePath)
-    .then((raw) => adaptClip(raw.clip, raw.rest, root, name))
+    .then((raw) => adaptClip(raw.clip, raw.rest, root, name, rotations))
     .catch((error: unknown) => {
       retargeted.delete(key);
       throw error;
@@ -59,7 +64,13 @@ function takeClip(model: LoadedFbx, relativePath: string): RawClip {
   return { clip: clips[0], rest };
 }
 
-export function adaptClip(source: AnimationClip, sourceRest: Map<string, RestSample>, root: Object3D, name: string): RetargetedClip {
+export function adaptClip(
+  source: AnimationClip,
+  sourceRest: Map<string, RestSample>,
+  root: Object3D,
+  name: string,
+  rotations: 'delta' | 'absolute' = 'delta',
+): RetargetedClip {
   const targetRest = captureRest(root);
   const unit = lengthScale(sourceRest, targetRest);
   const tracks = [];
@@ -77,8 +88,9 @@ export function adaptClip(source: AnimationClip, sourceRest: Map<string, RestSam
     if (!nodeName || !target) continue;
     const copy = track.clone();
     const from = sourceRest.get(nodeName);
-    if (from && propertyName === 'quaternion') rewriteQuaternion(copy.values, from.quaternion, target.quaternion);
-    else if (from && propertyName === 'position') rewritePosition(copy.values, from.position, target.position, unit);
+    if (from && propertyName === 'quaternion') {
+      if (rotations === 'delta') rewriteQuaternion(copy.values, from.quaternion, target.quaternion);
+    } else if (from && propertyName === 'position') rewritePosition(copy.values, from.position, target.position, unit);
     else if (from && propertyName === 'scale') rewriteScale(copy.values, from.scale, target.scale);
     else if (!poseAgrees(copy.values, propertyName, target)) continue;
     tracks.push(copy);
