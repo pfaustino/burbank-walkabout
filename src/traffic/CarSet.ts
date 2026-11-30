@@ -138,10 +138,19 @@ export class CarSet {
         root.rotation.y = desc.yaw
         car.yaw = desc.yaw
       } else {
-        root.position.x += (desc.x - root.position.x) * k
-        root.position.z += (desc.z - root.position.z) * k
-        car.yaw = dampAngle(car.yaw, desc.yaw, k)
-        root.rotation.y = car.yaw
+        const dx = desc.x - root.position.x
+        const dz = desc.z - root.position.z
+        // A recycled car can jump hundreds of metres. Chasing that gap looks like a teleport.
+        if (dx * dx + dz * dz > 36 * 36) {
+          root.position.set(desc.x, 0, desc.z)
+          root.rotation.y = desc.yaw
+          car.yaw = desc.yaw
+        } else {
+          root.position.x += dx * k
+          root.position.z += dz * k
+          car.yaw = dampAngle(car.yaw, desc.yaw, k)
+          root.rotation.y = car.yaw
+        }
       }
     }
     for (const [id, car] of this.cars) {

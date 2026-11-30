@@ -125,7 +125,10 @@ export function createTraffic(network: RoadNetwork, file: TrafficFile, rng: () =
   return cars
 }
 
-/** Move driverless cars that have fallen far behind the player onto a lane nearby, until `cap` are close. */
+/**
+ * Move driverless cars that have fallen far behind the player onto a lane nearby, until `cap` are close.
+ * A spot closer than `apart` is skipped, so the car is parked outside the draw bubble and drives in.
+ */
 export function gatherTraffic(
   cars: CarSim[],
   network: RoadNetwork,
@@ -134,6 +137,7 @@ export function gatherTraffic(
   reach: number,
   rng: () => number,
   cap: number,
+  apart = 0,
 ): void {
   const lanes = network.lanes.filter((lane) => lane.length > 40)
   if (lanes.length === 0 || cap < 1) return
@@ -158,7 +162,8 @@ export function gatherTraffic(
       if (!lane) continue
       const dist = 16 + rng() * Math.max(0, lane.length - 32)
       const spot = sampleLane(lane, dist)
-      if (Math.hypot(spot.x - x, spot.z - z) > keep) continue
+      const away = Math.hypot(spot.x - x, spot.z - z)
+      if (away > keep || away < apart) continue
       const crowded = cars.some((other) => other !== car && other.lane === lane.id && Math.abs(other.dist - dist) < 28)
       if (crowded) continue
       car.lane = lane.id

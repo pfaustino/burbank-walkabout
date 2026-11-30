@@ -41,7 +41,7 @@ import { WordRain } from '../ui/WordRain.ts'
 import { createSeededRng, sessionSeed } from '../util/seededRng.ts'
 import { listen, playMp3, speak, type ListenHandle } from '../voice/speech.ts'
 import { buildCityMesh } from '../world/CityMesh.ts'
-import { BUS_DRAW, CAR_DRAW, PERSON_DRAW } from '../world/drawRange.ts'
+import { BUS_DRAW, CAR_DRAW, DRAW_HOLD, PERSON_DRAW } from '../world/drawRange.ts'
 import { showNearbyTiles, TILE_REACH } from '../world/tiles.ts'
 import { advanceHour, formatHour, skyAt, START_HOUR } from '../world/daylight.ts'
 import { buildFoliage } from '../world/FoliageMesh.ts'
@@ -510,7 +510,10 @@ export class Game {
       this.gatherLeft = 2
       const bounds = this.layout.file.bounds
       const span = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ)
-      if (span > 2500) gatherTraffic(this.cars, this.network, pos.x, pos.z, 560, this.carRng, this.trafficFile.nearby)
+      if (span > 2500) {
+        const draw = CAR_DRAW * this.settings.distance
+        gatherTraffic(this.cars, this.network, pos.x, pos.z, 560, this.carRng, this.trafficFile.nearby, draw + DRAW_HOLD)
+      }
     }
     stepBuses(this.buses, this.network, this.busFile, this.time, dt, this.busRng, this.busObstacles())
     this.syncVehicles()

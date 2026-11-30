@@ -1,7 +1,7 @@
 export type DrawSpot = { x: number; z: number; reach: number }
 
 /** Metres past the show distance before an actor is taken back off screen. */
-const HOLD = 40
+export const DRAW_HOLD = 40
 
 export const PERSON_DRAW = 140
 export const CAR_DRAW = 240
@@ -16,7 +16,7 @@ export function staysDrawn(
   reach: number,
   shown: boolean,
 ): boolean {
-  const limit = shown ? reach + HOLD : reach
+  const limit = shown ? reach + DRAW_HOLD : reach
   const dx = x - viewX
   const dz = z - viewZ
   return dx * dx + dz * dz <= limit * limit

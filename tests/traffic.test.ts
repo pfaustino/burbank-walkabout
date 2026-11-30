@@ -147,6 +147,29 @@ describe('traffic', () => {
     expect(far.some((car) => car.x === spot.x + 4000)).toBe(true)
   })
 
+  it('parks recycled cars outside the draw bubble', () => {
+    const lane = network.lanes.find((entry) => entry.length > 80)
+    expect(lane).toBeTruthy()
+    const spot = sampleLane(lane!, lane!.length * 0.5)
+    const far: CarSim[] = []
+    for (let i = 0; i < 40; i++) {
+      const car = carOn(lane!.id, 30)
+      car.id = `ring-${i}`
+      car.x = spot.x + 4000
+      car.z = spot.z + 4000
+      far.push(car)
+    }
+    const apart = 280
+    gatherTraffic(far, network, spot.x, spot.z, 560, createSeededRng(5), 12, apart)
+    const moved = far.filter((car) => car.x !== spot.x + 4000)
+    expect(moved.length).toBeGreaterThan(0)
+    for (const car of moved) {
+      const away = Math.hypot(car.x - spot.x, car.z - spot.z)
+      expect(away).toBeGreaterThanOrEqual(apart)
+      expect(away).toBeLessThanOrEqual(560 * 0.72 + 0.01)
+    }
+  })
+
   it('shoves both cars when one drives into the other', () => {
     const lane = network.lanes.find((entry) => entry.signal === null && entry.length > 80)
     expect(lane).toBeTruthy()
