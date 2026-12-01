@@ -81,18 +81,6 @@
     ]
   },
   {
-    "id": "Adults/Female_Adult_16",
-    "name": "Female Adult 16",
-    "folder": "Female_Adult_16",
-    "category": "Adults",
-    "gender": "female",
-    "textures": [
-      "f204_color.tga",
-      "f204_normal.tga",
-      "f204_specular.tga"
-    ]
-  },
-  {
     "id": "Adults/Male_Adult_01",
     "name": "Male Adult 01",
     "folder": "Male_Adult_01",
