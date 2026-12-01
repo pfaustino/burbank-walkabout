@@ -67,6 +67,18 @@ export class WordRain {
     this.canvas = canvas
     this.ctx = ctx
     canvas.addEventListener('click', this.onClick)
+    const fold = document.querySelector('#mindview-collapse')
+    if (fold instanceof HTMLButtonElement) {
+      fold.addEventListener('click', () => {
+        const shell = this.shell()
+        const collapsed = !shell.classList.contains('is-collapsed')
+        if (collapsed && this.zoomed) this.onClick()
+        shell.classList.toggle('is-collapsed', collapsed)
+        fold.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+        fold.setAttribute('aria-label', collapsed ? 'Expand Mind View' : 'Collapse Mind View')
+        fold.textContent = collapsed ? '▸' : '▾'
+      })
+    }
   }
 
   hear(text: string): void {
@@ -132,9 +144,14 @@ export class WordRain {
     this.canvas.removeEventListener('click', this.onClick)
   }
 
+  private shell(): HTMLElement {
+    const parent = this.canvas.parentElement
+    return parent instanceof HTMLElement ? parent : this.canvas
+  }
+
   private readonly onClick = (): void => {
     this.zoomed = !this.zoomed
-    this.canvas.classList.toggle('is-zoomed', this.zoomed)
+    this.shell().classList.toggle('is-zoomed', this.zoomed)
     this.canvas.setAttribute('aria-pressed', this.zoomed ? 'true' : 'false')
   }
 

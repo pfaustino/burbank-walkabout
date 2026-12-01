@@ -219,11 +219,17 @@ html, body, #app {
   transform: translate(-50%, -50%);
 }
 
+#streetview-bar {
+  display: flex;
+  align-items: center;
+}
+
 #streetview-name {
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  padding: 6px 10px 4px;
+  padding: 6px 4px 6px 10px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -231,6 +237,37 @@ html, body, #app {
   font-size: 13px;
   text-align: left;
   cursor: zoom-in;
+}
+
+#streetview-collapse,
+#mindview-collapse {
+  flex: none;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#streetview.is-collapsed {
+  top: 168px;
+  left: 16px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  transform: none;
+}
+
+#streetview.is-collapsed #streetview-stage { display: none; }
+
+#streetview.is-collapsed #streetview-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 #streetview.is-zoomed #streetview-name { cursor: zoom-out; }
@@ -403,26 +440,55 @@ html, body, #app {
 
 #transcript p { margin: 0 0 6px; }
 
-#wordnet {
+#mindview {
   position: fixed;
   right: 16px;
   bottom: 234px;
   z-index: 4;
+  display: flex;
+  flex-direction: column;
   width: 200px;
-  height: 200px;
   border-radius: 16px;
   border: 1px solid var(--line);
   background: #010a05;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+#mindview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 10px;
+  color: #b7f7c8;
+  font-size: 13px;
+}
+
+#wordnet {
+  display: block;
+  width: 100%;
+  height: 200px;
+  border: 0;
+  background: #010a05;
   cursor: zoom-in;
 }
 
-#wordnet.is-zoomed {
+#mindview.is-zoomed {
   width: min(440px, calc(100vh - 280px));
-  height: min(440px, calc(100vh - 280px));
   z-index: 8;
+}
+
+#mindview.is-zoomed #wordnet {
+  height: min(440px, calc(100vh - 280px));
   cursor: zoom-out;
 }
+
+#mindview.is-collapsed {
+  width: max-content;
+  min-width: 132px;
+}
+
+#mindview.is-collapsed #wordnet { display: none; }
 
 #minimap {
   position: fixed;
@@ -672,13 +738,15 @@ button, .check {
 }
 
 @media (max-width: 1100px) {
-  #wordnet {
+  #mindview {
     width: 132px;
-    height: 132px;
     bottom: 226px;
   }
-  #wordnet.is-zoomed {
+  #wordnet { height: 132px; }
+  #mindview.is-zoomed {
     width: min(280px, calc(100vh - 250px));
+  }
+  #mindview.is-zoomed #wordnet {
     height: min(280px, calc(100vh - 250px));
   }
   #minimap {
@@ -690,6 +758,10 @@ button, .check {
 }
 
 @media (max-width: 800px) {
+  #mindview {
+    bottom: 292px;
+    z-index: 6;
+  }
   #transcript { display: none; }
   #bottom-bar {
     width: min(640px, calc(100% - 20px));

@@ -109,7 +109,13 @@
         </div>
       </div>
       <div id="cash-pop" aria-live="polite"></div>
-      <canvas id="wordnet" width="200" height="200" role="button" aria-pressed="false" aria-label="Word stream. Click to enlarge."></canvas>
+      <aside id="mindview">
+        <div id="mindview-bar">
+          <span>Mind View</span>
+          <button id="mindview-collapse" type="button" aria-expanded="true" aria-label="Collapse Mind View">▾</button>
+        </div>
+        <canvas id="wordnet" width="200" height="200" role="button" aria-pressed="false" aria-label="Mind View. Click to enlarge."></canvas>
+      </aside>
       <canvas id="minimap" width="200" height="200" role="img" aria-label="Minimap. North is up. East is on the right."></canvas>
       <div id="street-map" hidden role="dialog" aria-modal="true" aria-label="City map">
         <iframe id="street-map-frame" title="Google map of where you are" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
@@ -120,7 +126,10 @@
         <button id="street-map-close" type="button">Close</button>
       </div>
       <aside id="streetview" hidden>
-        <button id="streetview-name" type="button">Street View</button>
+        <div id="streetview-bar">
+          <button id="streetview-name" type="button">Street View</button>
+          <button id="streetview-collapse" type="button" aria-expanded="true" aria-label="Collapse Street View">▾</button>
+        </div>
         <div id="streetview-stage">
           <iframe id="streetview-frame" title="Street View of the building ahead" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
           <button id="streetview-zoom" type="button" aria-label="Zoom in on this photo"></button>
@@ -166,6 +175,20 @@
         </form>
       </div>
     </div>
+    <script>
+      if (matchMedia('(max-width: 800px)').matches) {
+        for (const id of ['#mindview', '#streetview']) {
+          const panel = document.querySelector(id)
+          const fold = panel?.querySelector('button[aria-expanded]')
+          panel?.classList.add('is-collapsed')
+          if (fold instanceof HTMLButtonElement) {
+            fold.setAttribute('aria-expanded', 'false')
+            fold.setAttribute('aria-label', fold.getAttribute('aria-label')?.replace('Collapse', 'Expand') ?? 'Expand')
+            fold.textContent = '▸'
+          }
+        }
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

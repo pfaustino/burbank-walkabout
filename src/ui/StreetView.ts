@@ -4,6 +4,7 @@ const KEY = import.meta.env.VITE_GOOGLE_MAPS_EMBED_KEY ?? ''
 export class StreetView {
   private readonly root = must('#streetview')
   private readonly label = must<HTMLButtonElement>('#streetview-name')
+  private readonly fold = must<HTMLButtonElement>('#streetview-collapse')
   private readonly zoom = must<HTMLButtonElement>('#streetview-zoom')
   private readonly frame = document.querySelector<HTMLIFrameElement>('#streetview-frame')
   private lat = 0
@@ -11,10 +12,16 @@ export class StreetView {
   private heading = 0
   private placed = false
   private zoomed = false
+  private collapsed = this.root.classList.contains('is-collapsed')
 
   constructor() {
     this.zoom.addEventListener('click', () => this.setZoom(true))
-    this.label.addEventListener('click', () => this.setZoom(!this.zoomed))
+    this.label.addEventListener('click', () => {
+      if (this.collapsed) this.setCollapsed(false)
+      else this.setZoom(!this.zoomed)
+    })
+    this.fold.addEventListener('click', () => this.setCollapsed(!this.collapsed))
+    this.paintFold()
   }
 
   show(name: string, lat: number, lng: number, heading: number): void {
@@ -49,6 +56,19 @@ export class StreetView {
     this.zoomed = on
     this.root.classList.toggle('is-zoomed', on)
     this.zoom.hidden = on
+  }
+
+  private setCollapsed(on: boolean): void {
+    if (on && this.zoomed) this.setZoom(false)
+    this.collapsed = on
+    this.root.classList.toggle('is-collapsed', on)
+    this.paintFold()
+  }
+
+  private paintFold(): void {
+    this.fold.setAttribute('aria-expanded', this.collapsed ? 'false' : 'true')
+    this.fold.setAttribute('aria-label', this.collapsed ? 'Expand Street View' : 'Collapse Street View')
+    this.fold.textContent = this.collapsed ? '▸' : '▾'
   }
 }
 
