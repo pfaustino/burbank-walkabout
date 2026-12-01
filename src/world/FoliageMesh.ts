@@ -1,6 +1,7 @@
 import { Tree } from '@dgreenheck/ez-tree'
 import * as THREE from 'three'
-import { placeFoliage, type FoliageFile, type Plant } from './foliage.ts'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { placeFoliage, placeParkGrass, type FoliageFile, type Plant } from './foliage.ts'
 import type { CityLayout } from './layout.ts'
 import { sealTiles, tileGroup } from './tiles.ts'
 
@@ -8,12 +9,45 @@ const STREET_HEIGHT = 8.2
 const CHUNK = 160
 const PRESETS = ['Oak Small', 'Ash Small'] as const
 
+type GrassModel = { geometry: THREE.BufferGeometry; map: THREE.Texture }
+
+let grassModel: GrassModel | null = null
+
+/** The ez-tree meadow tuft. Tips sway; the root stays planted. */
+export async function preloadGrass(): Promise<void> {
+  if (grassModel) return
+  const loader = new GLTFLoader()
+  const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/grass.glb`)
+  let found: THREE.Mesh | null = null
+  gltf.scene.traverse((obj) => {
+    if (!found && obj instanceof THREE.Mesh) found = obj
+  })
+  if (!found) throw new Error('Grass model has no mesh')
+  const source = found as THREE.Mesh
+  const geometry = source.geometry.clone()
+  geometry.scale(0.72, 0.72, 0.72)
+  const map = textureOf(source.material)
+  if (!map) throw new Error('Grass model has no texture')
+  map.colorSpace = THREE.SRGBColorSpace
+  map.needsUpdate = true
+  grassModel = { geometry, map }
+  gltf.scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry.dispose()
+      const material = obj.material
+      const list = Array.isArray(material) ? material : [material]
+      for (const entry of list) entry.dispose()
+    }
+  })
+}
+
 export function buildFoliage(
   layout: CityLayout,
   file: FoliageFile,
   rng: () => number,
 ): { root: THREE.Group; trunks: { x: number; z: number; r: number }[]; update(time: number): void; dispose(): void } {
   const plants = placeFoliage(layout, file, rng)
+  const grass = placeParkGrass(layout, plants, file.grassSpacing, rng)
   const root = new THREE.Group()
   root.name = 'foliage'
   const trees = plants.filter((plant) => plant.kind === 'tree')
@@ -33,6 +67,16 @@ export function buildFoliage(
     }
     if (leaves.length > 0) leafMats.push(built.leafMat)
   })
+
+  if (grassModel && grass.length > 0) {
+    const material = grassMaterial(grassModel.map)
+    const geometry = grassModel.geometry.clone()
+    for (const mesh of instancePlants(geometry, material, grass, false, undefined, 0.04, paintGrass)) {
+      meshes.push(mesh)
+      tileGroup(root, tiles, mesh.position.x, mesh.position.z).add(mesh)
+    }
+    leafMats.push(material)
+  }
 
   const shrub = new THREE.SphereGeometry(0.62, 6, 5)
   shrub.translate(0, 0.48, 0)
@@ -165,12 +209,102 @@ function enableInstancedWind(material: THREE.MeshPhongMaterial): void {
   material.customProgramCacheKey = () => 'ez-leaf-instance'
 }
 
+function textureOf(material: THREE.Material | THREE.Material[]): THREE.Texture | null {
+  const list = Array.isArray(material) ? material : [material]
+  for (const entry of list) {
+    if ('map' in entry && entry.map instanceof THREE.Texture) return entry.map
+  }
+  return null
+}
+
+function grassMaterial(map: THREE.Texture): THREE.MeshPhongMaterial {
+  const material = new THREE.MeshPhongMaterial({
+    map,
+    color: 0xffffff,
+    emissive: 0x308040,
+    emissiveIntensity: 0.05,
+    alphaTest: 0.5,
+    transparent: false,
+    side: THREE.DoubleSide,
+  })
+  enableGrassWind(material)
+  return material
+}
+
+function paintGrass(plant: Plant, color: THREE.Color): void {
+  const t = plant.yaw / (Math.PI * 2)
+  color.setRGB(0.78 + 0.14 * t, 0.86 + 0.12 * plant.scale, 0.62)
+}
+
+// The meadow shader sways by height, so the base stays in the ground.
+function enableGrassWind(material: THREE.MeshPhongMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 }
+    shader.uniforms.uWindStrength = { value: new THREE.Vector3(0.22, 0, 0.16) }
+    shader.uniforms.uWindFrequency = { value: 0.85 }
+    shader.uniforms.uWindScale = { value: 48 }
+    shader.vertexShader = `
+      uniform float uTime;
+      uniform vec3 uWindStrength;
+      uniform float uWindFrequency;
+      uniform float uWindScale;
+      ${shader.vertexShader}`
+    shader.vertexShader = shader.vertexShader.replace(
+      'void main() {',
+      `${SIMPLEX}
+      void main() {`,
+    )
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
+      float windOffset = 6.2831853 * simplex2d((modelMatrix * mvPosition).xz / uWindScale);
+      vec3 windSway = position.y * uWindStrength *
+        sin(uTime * uWindFrequency + windOffset) *
+        cos(uTime * 1.4 * uWindFrequency + windOffset);
+      mvPosition.xyz += windSway;
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;`,
+    )
+    material.userData.shader = shader
+  }
+  material.customProgramCacheKey = () => 'park-grass-wind'
+}
+
+const SIMPLEX = `
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+float simplex2d(vec2 v) {
+  const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+  vec2 i = floor(v + dot(v, C.yy));
+  vec2 x0 = v - i + dot(i, C.xx);
+  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec4 x12 = x0.xyxy + C.xxzz;
+  x12.xy -= i1;
+  i = mod289(i);
+  vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+  vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+  m = m * m;
+  m = m * m;
+  vec3 x = 2.0 * fract(p * C.www) - 1.0;
+  vec3 h = abs(x) - 0.5;
+  vec3 ox = floor(x + 0.5);
+  vec3 a0 = x - ox;
+  m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+  vec3 g;
+  g.x = a0.x * x0.x + h.x * x0.y;
+  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+  return 130.0 * dot(m, g);
+}`
+
 function instancePlants(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
   plants: Plant[],
   squash: boolean,
   colors?: number[],
+  lift = 0,
+  paint?: (plant: Plant, color: THREE.Color) => void,
 ): THREE.InstancedMesh[] {
   if (plants.length === 0) {
     geometry.dispose()
@@ -205,15 +339,18 @@ function instancePlants(
       quat.setFromAxisAngle(up, plant.yaw)
       const flat = squash ? 0.62 : 1
       scl.set(plant.scale, plant.scale * flat, plant.scale)
-      pos.set(plant.x - originX, 0, plant.z - originZ)
+      pos.set(plant.x - originX, lift, plant.z - originZ)
       matrix.compose(pos, quat, scl)
       mesh.setMatrixAt(i, matrix)
     }
     mesh.instanceMatrix.needsUpdate = true
-    if (colors) {
+    if (colors || paint) {
       const tint = new THREE.Color()
       for (let i = 0; i < group.length; i++) {
-        mesh.setColorAt(i, tint.setHex(colors[group[i]!.variant] ?? colors[0]!))
+        const plant = group[i]!
+        if (paint) paint(plant, tint)
+        else tint.setHex(colors?.[plant.variant] ?? colors?.[0] ?? 0xffffff)
+        mesh.setColorAt(i, tint)
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }

@@ -9,7 +9,7 @@ import { buildNetwork } from '../src/traffic/network.ts'
 import { createSeededRng } from '../src/util/seededRng.ts'
 import { minimapDelta } from '../src/ui/Minimap.ts'
 import { helicopterPose, tourOver } from '../src/world/helicopterSim.ts'
-import { placeFoliage, type FoliageFile } from '../src/world/foliage.ts'
+import { placeFoliage, placeParkGrass, type FoliageFile } from '../src/world/foliage.ts'
 import { buildLayout, hitsBuilding, type MapFile } from '../src/world/layout.ts'
 
 const layout = buildLayout(mapJson as MapFile)
@@ -35,6 +35,27 @@ describe('downtown scenery', () => {
     const park = layout.file.parks[0]
     expect(park).toBeTruthy()
     expect(plants.some((plant) => pointInRing(plant.x, plant.z, park!.ring))).toBe(true)
+  })
+
+  it('fills park lawns with grass and leaves the paths bare', () => {
+    const file = foliageJson as FoliageFile
+    const plants = placeFoliage(layout, file, createSeededRng(4))
+    const grass = placeParkGrass(layout, plants, file.grassSpacing, createSeededRng(8))
+    expect(grass.length).toBeGreaterThan(20000)
+    expect(grass.length).toBeLessThan(250000)
+    const verdugo = layout.file.parks.find((park) => park.name === 'Verdugo Park')
+    expect(verdugo).toBeTruthy()
+    expect(grass.some((tuft) => pointInRing(tuft.x, tuft.z, verdugo!.ring))).toBe(true)
+    let blocked = 0
+    for (const tuft of grass) {
+      if (tuft.kind !== 'grass' || hitsBuilding(layout, tuft.x, tuft.z, 0.3) || tuftOnPath(tuft.x, tuft.z)) blocked++
+    }
+    expect(blocked).toBe(0)
+    const street = layout.file.roads.find((road) => road.kind === 'primary' && road.pts.length > 8)
+    expect(street).toBeTruthy()
+    const sx = street!.pts[4] ?? 0
+    const sz = street!.pts[5] ?? 0
+    expect(grass.some((tuft) => Math.hypot(tuft.x - sx, tuft.z - sz) < street!.w)).toBe(false)
   })
 
   it('runs buses along the street grid', () => {
@@ -124,6 +145,58 @@ describe('downtown scenery', () => {
     expect(east.y).toBeCloseTo(0)
   })
 })
+
+function tuftOnPath(x: number, z: number): boolean {
+  const list = pathGrid().get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`)
+  if (!list) return false
+  for (const seg of list) {
+    if (distToSegment(x, z, seg.x0, seg.z0, seg.x1, seg.z1) < seg.half + 0.55) return true
+  }
+  return false
+}
+
+type PathSeg = { x0: number; z0: number; x1: number; z1: number; half: number }
+
+let paths: Map<string, PathSeg[]> | null = null
+
+function pathGrid(): Map<string, PathSeg[]> {
+  if (paths) return paths
+  paths = new Map()
+  for (const road of layout.file.roads) {
+    if (road.w < 2) continue
+    const half = road.w / 2
+    const reach = half + 0.55
+    for (let i = 0; i < road.pts.length - 2; i += 2) {
+      const x0 = road.pts[i] ?? 0
+      const z0 = road.pts[i + 1] ?? 0
+      const x1 = road.pts[i + 2] ?? 0
+      const z1 = road.pts[i + 3] ?? 0
+      const seg = { x0, z0, x1, z1, half }
+      const minX = Math.floor((Math.min(x0, x1) - reach) / 32)
+      const maxX = Math.floor((Math.max(x0, x1) + reach) / 32)
+      const minZ = Math.floor((Math.min(z0, z1) - reach) / 32)
+      const maxZ = Math.floor((Math.max(z0, z1) + reach) / 32)
+      for (let gx = minX; gx <= maxX; gx++) {
+        for (let gz = minZ; gz <= maxZ; gz++) {
+          const key = `${gx},${gz}`
+          const list = paths.get(key) ?? []
+          list.push(seg)
+          paths.set(key, list)
+        }
+      }
+    }
+  }
+  return paths
+}
+
+function distToSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax
+  const dz = bz - az
+  const len2 = dx * dx + dz * dz
+  if (len2 < 1e-6) return Math.hypot(x - ax, z - az)
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2))
+  return Math.hypot(x - (ax + dx * t), z - (az + dz * t))
+}
 
 function treeOnAsphalt(roads: { kind: string; w: number; pts: number[] }[], x: number, z: number): boolean {
   for (const road of roads) {

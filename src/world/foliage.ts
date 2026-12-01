@@ -3,10 +3,12 @@ import { hitsBuilding, type CityLayout } from './layout.ts'
 export type FoliageFile = {
   spacing: Record<string, number>
   parkSpacing: number
+  /** Metres between wind-swaying grass tufts on park lawns. */
+  grassSpacing: number
 }
 
 export type Plant = {
-  kind: 'tree' | 'bush'
+  kind: 'tree' | 'bush' | 'grass'
   variant: number
   x: number
   z: number
@@ -101,12 +103,65 @@ export function placeFoliage(layout: CityLayout, file: FoliageFile, rng: () => n
   return plants
 }
 
+/** Grass tufts on park lawns, kept off paths, trunks, and buildings. */
+export function placeParkGrass(layout: CityLayout, plants: readonly Plant[], spacing: number, rng: () => number): Plant[] {
+  const step = Math.max(1.2, spacing)
+  const grass: Plant[] = []
+  const trunks = new Map<string, Plant[]>()
+  for (const plant of plants) {
+    const key = `${Math.floor(plant.x / 4)},${Math.floor(plant.z / 4)}`
+    const list = trunks.get(key) ?? []
+    list.push(plant)
+    trunks.set(key, list)
+  }
+  const roads = roadIndex(layout.file.roads, true)
+  const bounds = layout.file.bounds
+  const clearOfTrunk = (x: number, z: number): boolean => {
+    const gx = Math.floor(x / 4)
+    const gz = Math.floor(z / 4)
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = trunks.get(`${gx + dx},${gz + dz}`)
+        if (!list) continue
+        for (const plant of list) {
+          const need = plant.kind === 'tree' ? 1.35 : 0.9
+          if (Math.hypot(plant.x - x, plant.z - z) < need) return false
+        }
+      }
+    }
+    return true
+  }
+  for (const park of layout.file.parks) {
+    const box = ringBounds(park.ring)
+    for (let x = box.minX + step * 0.5; x < box.maxX; x += step) {
+      for (let z = box.minZ + step * 0.5; z < box.maxZ; z += step) {
+        const px = x + (rng() - 0.5) * step * 0.65
+        const pz = z + (rng() - 0.5) * step * 0.65
+        if (px < bounds.minX || px > bounds.maxX || pz < bounds.minZ || pz > bounds.maxZ) continue
+        if (!pointInRing(px, pz, park.ring)) continue
+        if (onAsphalt(roads, px, pz, 0.55) || hitsBuilding(layout, px, pz, 0.4)) continue
+        if (!clearOfTrunk(px, pz)) continue
+        grass.push({
+          kind: 'grass',
+          variant: 0,
+          x: px,
+          z: pz,
+          scale: 0.75 + rng() * 0.4,
+          yaw: rng() * Math.PI * 2,
+        })
+      }
+    }
+  }
+  return grass
+}
+
 type RoadSeg = { x0: number; z0: number; x1: number; z1: number; half: number }
 
-function roadIndex(roads: { kind: string; w: number; pts: number[] }[]): Map<string, RoadSeg[]> {
+function roadIndex(roads: { kind: string; w: number; pts: number[] }[], paths = false): Map<string, RoadSeg[]> {
   const grid = new Map<string, RoadSeg[]>()
   for (const road of roads) {
-    if (road.kind === 'pedestrian' || road.w < 2) continue
+    if (road.w < 2) continue
+    if (!paths && road.kind === 'pedestrian') continue
     const half = road.w / 2
     const reach = half + ROAD_PAD
     for (let i = 0; i < road.pts.length - 2; i += 2) {
@@ -132,11 +187,11 @@ function roadIndex(roads: { kind: string; w: number; pts: number[] }[]): Map<str
   return grid
 }
 
-function onAsphalt(grid: Map<string, RoadSeg[]>, x: number, z: number): boolean {
+function onAsphalt(grid: Map<string, RoadSeg[]>, x: number, z: number, pad = ROAD_PAD): boolean {
   const list = grid.get(`${Math.floor(x / ROAD_CELL)},${Math.floor(z / ROAD_CELL)}`)
   if (!list) return false
   for (const seg of list) {
-    if (distToSegment(x, z, seg.x0, seg.z0, seg.x1, seg.z1) < seg.half + ROAD_PAD) return true
+    if (distToSegment(x, z, seg.x0, seg.z0, seg.x1, seg.z1) < seg.half + pad) return true
   }
   return false
 }

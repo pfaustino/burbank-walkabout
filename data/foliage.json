@@ -7,5 +7,6 @@
     "unclassified": 46,
     "pedestrian": 18
   },
-  "parkSpacing": 7
+  "parkSpacing": 7,
+  "grassSpacing": 1.45
 }

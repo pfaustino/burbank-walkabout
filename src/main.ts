@@ -1,6 +1,7 @@
 import './style.css'
 import { preloadFigures } from './actors/figure.ts'
 import { preloadCars } from './traffic/CarSet.ts'
+import { preloadGrass } from './world/FoliageMesh.ts'
 import { Game } from './game/Game.ts'
 import { cleanName } from './net/protocol.ts'
 
@@ -33,7 +34,7 @@ async function boot(name: string): Promise<void> {
   showLoading()
   gate!.hidden = true
   await paint()
-  await Promise.all([preloadFigures(), preloadCars()])
+  await Promise.all([preloadFigures(), preloadCars(), preloadGrass()])
   const dev = params.has('dev') || import.meta.env.DEV
   const previous = (window as unknown as { __game?: Game }).__game
   previous?.dispose()
