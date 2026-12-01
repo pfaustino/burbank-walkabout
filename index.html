@@ -30,6 +30,57 @@
         max-width: min(34rem, 100%);
       }
       #loading[hidden] { display: none; }
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 13;
+        place-items: center;
+        margin: 0;
+        padding: 32px 28px;
+        box-sizing: border-box;
+        background:
+          linear-gradient(180deg, rgba(12, 28, 42, 0.2), rgba(12, 28, 42, 0.72)),
+          #1d4e73;
+        color: #f6f1e6;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        text-align: center;
+      }
+      #rotate p {
+        margin: 18px 0 0;
+        max-width: 16rem;
+        font-size: 26px;
+        line-height: 1.35;
+      }
+      .rotate-phone {
+        display: block;
+        width: 54px;
+        height: 88px;
+        margin: 0 auto;
+        border: 3px solid #f6f1e6;
+        border-radius: 12px;
+        position: relative;
+        animation: turn-phone 2.4s ease-in-out infinite;
+      }
+      .rotate-phone::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: 8px;
+        width: 14px;
+        height: 3px;
+        margin-left: -7px;
+        border-radius: 2px;
+        background: #f6f1e6;
+      }
+      @keyframes turn-phone {
+        0%, 18% { transform: rotate(0deg); }
+        42%, 68% { transform: rotate(-90deg); }
+        100% { transform: rotate(0deg); }
+      }
+      @media (max-width: 800px) and (orientation: portrait) {
+        #rotate { display: grid; }
+      }
     </style>
   </head>
   <body>
@@ -176,6 +227,12 @@
       </div>
       <div id="dev-panel" hidden></div>
       <div id="loading" role="status" aria-live="polite"><span>loading... this could take a minute. If a WAIT button comes up, press it</span></div>
+      <div id="rotate" role="status">
+        <div>
+          <span class="rotate-phone" aria-hidden="true"></span>
+          <p>Turn your phone sideways</p>
+        </div>
+      </div>
       <div id="gate">
         <form id="gate-form">
           <h1>Burbank Walkabout</h1>
