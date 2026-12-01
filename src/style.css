@@ -25,6 +25,7 @@ html, body, #app {
   height: 100%;
   outline: none;
   cursor: grab;
+  touch-action: none;
 }
 
 #hud {
@@ -755,6 +756,67 @@ button, .check {
     bottom: 84px;
   }
   #bottom-bar { width: min(860px, calc(100% - 320px)); }
+}
+
+#touch {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+#touch-move,
+#touch-actions {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#touch-move {
+  left: 10px;
+  bottom: 268px;
+  display: grid;
+  grid-template-columns: 64px 64px 64px;
+  grid-template-rows: 64px 64px 64px;
+  gap: 6px;
+}
+
+#touch-move button[data-key='KeyW'] { grid-column: 2; grid-row: 1; }
+#touch-move button[data-key='KeyA'] { grid-column: 1; grid-row: 2; }
+#touch-move button[data-key='KeyD'] { grid-column: 3; grid-row: 2; }
+#touch-move button[data-key='KeyS'] { grid-column: 2; grid-row: 3; }
+
+#touch-actions {
+  right: 12px;
+  /* Sit above Mind View, including when its canvas is open. */
+  bottom: min(468px, calc(100% - 150px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#touch button {
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(16, 28, 40, 0.78);
+  color: var(--ink);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 750;
+  text-shadow: 0 1px 2px #000;
+  touch-action: none;
+  user-select: none;
+}
+
+#touch button.is-held { background: rgba(224, 122, 61, 0.9); }
+
+@media (max-width: 800px), (pointer: coarse) {
+  #touch { display: block; }
 }
 
 @media (max-width: 800px) {

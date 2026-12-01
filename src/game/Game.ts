@@ -37,6 +37,7 @@ import { PauseMenu } from '../ui/PauseMenu.ts'
 import { defaultSettings, type Settings } from '../ui/settings.ts'
 import { Minimap } from '../ui/Minimap.ts'
 import { CityMap } from '../ui/CityMap.ts'
+import { TouchControls } from '../ui/TouchControls.ts'
 import { WordRain } from '../ui/WordRain.ts'
 import { createSeededRng, sessionSeed } from '../util/seededRng.ts'
 import { listen, playMp3, speak, type ListenHandle } from '../voice/speech.ts'
@@ -115,6 +116,7 @@ export class Game {
   private mapOpen = false
   private readonly delivery: DeliveryRun
   private readonly wordnet = new WordRain()
+  private touch!: TouchControls
   private readonly client: CityClient
   private readonly sun: THREE.DirectionalLight
   private readonly sunTarget = new THREE.Object3D()
@@ -416,6 +418,21 @@ export class Game {
     window.addEventListener('beforeunload', this.saveLocation)
     this.canvas.addEventListener('mousedown', this.onPointer)
     this.canvas.addEventListener('contextmenu', this.onContext)
+    this.touch = new TouchControls(this.canvas, {
+      hold: (code) => this.walker.hold(code),
+      release: (code) => this.walker.release(code),
+      look: (dx, dy) => this.walker.nudgeLook(dx, dy),
+      use: () => {
+        if (this.paused || this.mapOpen) return
+        this.onUnlock()
+        this.interact()
+      },
+      map: () => {
+        if (this.paused) return
+        this.onUnlock()
+        this.setMap(!this.mapOpen)
+      },
+    })
     this.timer.connect(document)
     this.client.connect()
     this.stepX = this.walker.mesh.position.x
@@ -444,6 +461,7 @@ export class Game {
     window.removeEventListener('beforeunload', this.saveLocation)
     this.canvas.removeEventListener('mousedown', this.onPointer)
     this.canvas.removeEventListener('contextmenu', this.onContext)
+    this.touch.dispose()
     this.client.dispose()
     this.walker.dispose()
     this.citizensView.dispose()

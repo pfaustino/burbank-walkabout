@@ -555,6 +555,25 @@ export class Walker {
     this.grounded = false
   }
 
+  /** Hold a movement key the way the keyboard does. Used by the on-screen pad. */
+  hold(code: string): void {
+    if (this.keys.has(code)) return
+    this.keys.add(code)
+    if (!this.paused && (code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD')) this.walkPresses++
+  }
+
+  release(code: string): void {
+    this.keys.delete(code)
+  }
+
+  /** Drag the view. Touch has no right mouse button. */
+  nudgeLook(dx: number, dy: number): void {
+    if (this.paused) return
+    this.lookTaught += Math.abs(dx) + Math.abs(dy)
+    this.yaw -= dx * 0.0022
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0018, PITCH_MIN, PITCH_MAX)
+  }
+
   private onKeyDown = (event: KeyboardEvent): void => {
     if (typingTarget(event.target)) return
     this.keys.add(event.code)
