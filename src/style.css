@@ -774,8 +774,8 @@ button, .check {
 }
 
 #touch-move {
-  left: 10px;
-  bottom: 268px;
+  left: 12px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: 64px 64px 64px;
   grid-template-rows: 64px 64px 64px;
@@ -789,8 +789,7 @@ button, .check {
 
 #touch-actions {
   right: 12px;
-  /* Sit above Mind View, including when its canvas is open. */
-  bottom: min(468px, calc(100% - 150px));
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -821,14 +820,16 @@ button, .check {
 
 @media (max-width: 800px) {
   #mindview {
-    bottom: 292px;
+    bottom: 620px;
     z-index: 6;
   }
   #transcript { display: none; }
   #bottom-bar {
+    bottom: 232px;
     width: min(640px, calc(100% - 20px));
     flex-wrap: wrap;
   }
+  #minimap { bottom: 476px; }
   #job-modes { flex-direction: row; width: 100%; }
   #job-modes button { flex: 1; }
 }
