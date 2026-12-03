@@ -4,6 +4,7 @@ import { separatePeople, pushClear, type Disc } from '../traffic/bodies.ts'
 import { crowdId, crowdIndex, crowdPose, type CrowdWorld } from './crowdSim.ts'
 import type { Errand } from './errand.ts'
 import { staysDrawn, type DrawSpot } from '../world/drawRange.ts'
+import { surfaceY } from '../world/surface.ts'
 import { createFigure, type Figure } from './figure.ts'
 
 /** Sidewalk crowd on the shared character mesh, tinted per person. */
@@ -89,7 +90,7 @@ export class CrowdSet {
       if (!root.parent) this.scene.add(root)
       const dx = x - this.home[i * 2]!
       const dz = z - this.home[i * 2 + 1]!
-      root.position.set(x, 0, z)
+      root.position.set(x, surfaceY(x, z), z)
       root.rotation.y = this.homeYaw[i]!
       const shoved = dx * dx + dz * dz > 0.09
       const pace = guide ? (guide.moving ? 3 : 0) : frozen?.has(i) || shoved ? 0 : person.speed

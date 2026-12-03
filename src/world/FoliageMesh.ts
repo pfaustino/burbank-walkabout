@@ -1,5 +1,6 @@
 import { Tree } from '@dgreenheck/ez-tree'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { placeFoliage, placeParkGrass, type FoliageFile, type Plant } from './foliage.ts'
 import type { CityLayout } from './layout.ts'
@@ -68,6 +69,15 @@ export function buildFoliage(
     if (leaves.length > 0) leafMats.push(built.leafMat)
   })
 
+  const palms = trees.filter((plant) => plant.variant === 2)
+  const palm = palmParts()
+  const trunks = instancePlants(palm.trunk, palm.trunkMat, palms, false)
+  const crowns = instancePlants(palm.crown, palm.crownMat, palms, false, undefined, 0, paintPalm)
+  for (const mesh of [...trunks, ...crowns]) {
+    meshes.push(mesh)
+    tileGroup(root, tiles, mesh.position.x, mesh.position.z).add(mesh)
+  }
+
   if (grassModel && grass.length > 0) {
     const material = grassMaterial(grassModel.map)
     const geometry = grassModel.geometry.clone()
@@ -107,6 +117,47 @@ export function buildFoliage(
       for (const material of materials) disposeMaterial(material)
     },
   }
+}
+
+function palmParts(): { trunk: THREE.BufferGeometry; crown: THREE.BufferGeometry; trunkMat: THREE.Material; crownMat: THREE.Material } {
+  const trunk = new THREE.CylinderGeometry(0.16, 0.3, 8.4, 6)
+  trunk.translate(0, 4.2, 0)
+  const leaf = new THREE.PlaneGeometry(0.62, 3.5, 1, 4)
+  const attr = leaf.getAttribute('position')
+  for (let i = 0; i < attr.count; i++) {
+    const along = ((attr.getY(i) as number) + 1.75) / 3.5
+    attr.setZ(i, -along * along * 0.9)
+  }
+  leaf.translate(0, 1.75, 0)
+  const fronds: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 8; i++) {
+    const frond = leaf.clone()
+    frond.rotateX(1.02)
+    frond.rotateY((i / 8) * Math.PI * 2)
+    frond.translate(0, 8.15, 0)
+    fronds.push(frond)
+  }
+  const crown = mergePlant(fronds)
+  leaf.dispose()
+  return {
+    trunk,
+    crown,
+    trunkMat: new THREE.MeshStandardMaterial({ color: 0x7a5430, roughness: 0.88 }),
+    crownMat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide }),
+  }
+}
+
+function mergePlant(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false)
+  for (const part of parts) part.dispose()
+  if (!merged) return new THREE.BufferGeometry()
+  merged.computeVertexNormals()
+  return merged
+}
+
+function paintPalm(plant: Plant, color: THREE.Color): void {
+  const t = plant.yaw / (Math.PI * 2)
+  color.setRGB(0.18 + t * 0.1, 0.42 + plant.scale * 0.16, 0.16)
 }
 
 function streetTree(preset: string): {

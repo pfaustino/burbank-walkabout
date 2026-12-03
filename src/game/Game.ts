@@ -41,10 +41,13 @@ import { TouchControls } from '../ui/TouchControls.ts'
 import { WordRain } from '../ui/WordRain.ts'
 import { createSeededRng, sessionSeed } from '../util/seededRng.ts'
 import { listen, playMp3, speak, type ListenHandle } from '../voice/speech.ts'
-import { buildCityMesh } from '../world/CityMesh.ts'
+import { buildCityMesh, setCityNight } from '../world/CityMesh.ts'
 import { BUS_DRAW, CAR_DRAW, DRAW_HOLD, PERSON_DRAW } from '../world/drawRange.ts'
 import { showNearbyTiles, TILE_REACH } from '../world/tiles.ts'
 import { advanceHour, formatHour, skyAt, START_HOUR } from '../world/daylight.ts'
+import { SkyDome } from '../world/skyDome.ts'
+import { buildStreetPaint } from '../world/streetPaint.ts'
+import { buildStoreSigns, disposeStoreSigns, setStorefrontNight, type Business } from '../world/storefronts.ts'
 import { buildFoliage } from '../world/FoliageMesh.ts'
 import { type FoliageFile } from '../world/foliage.ts'
 import { Helicopter } from '../world/Helicopter.ts'
@@ -54,7 +57,6 @@ import { buyHint, JACKET_COLOR, paidLine, shortLine } from '../world/counter.ts'
 import { createInterior, disposeInterior, EXIT_REACH, indoorReply, nearestEntrance, type InteriorPerson, type InteriorScene } from '../world/interior.ts'
 import { toLatLon } from '../world/geo.ts'
 import { planLamps, StreetLamps } from '../world/streetlamps.ts'
-import { buildStoreSigns, disposeStoreSigns, type Business } from '../world/storefronts.ts'
 
 const WALK_HINT = 'WASD walk · Shift run · right-drag look · Space hop · E talk · V mic · F enter, drive, or ride · H helicopter · M map'
 const INDOOR_HINT = 'WASD walk · E talk · F by the door to leave'
@@ -122,7 +124,9 @@ export class Game {
   private readonly sunTarget = new THREE.Object3D()
   private readonly hemi: THREE.HemisphereLight
   private readonly skyColor = new THREE.Color(0x8ec6ea)
+  private readonly sky = new SkyDome()
   private readonly fog: THREE.Fog
+  private streetPaint!: THREE.Group
   private readonly storefronts: THREE.Group
   private readonly city: THREE.Group
   private readonly lamps: StreetLamps
@@ -269,6 +273,9 @@ export class Game {
     this.sim = createPeople(this.layout, this.peopleFile, this.rng)
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    this.renderer.toneMapping = THREE.AgXToneMapping
+    this.renderer.toneMappingExposure = 1.05
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setSize(window.innerWidth, window.innerHeight)
     this.renderer.shadowMap.enabled = true
@@ -291,7 +298,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004
     this.sun.target = this.sunTarget
     this.city = buildCityMesh(this.layout)
-    this.scene.add(this.hemi, this.sun, this.sunTarget, this.city)
+    this.scene.add(this.hemi, this.sun, this.sunTarget, this.city, this.sky.mesh)
     this.storefronts = buildStoreSigns(this.layout, businessesJson as Business[])
     this.lamps = new StreetLamps(this.layout)
     this.scene.add(this.storefronts, this.lamps.root)
@@ -307,7 +314,8 @@ export class Game {
     this.cars = createTraffic(this.network, this.trafficFile, this.carRng)
     this.carView = new CarSet(this.scene)
     this.signs = buildSigns(this.network.signs)
-    this.scene.add(this.signs)
+    this.streetPaint = buildStreetPaint(this.layout, this.network.signals)
+    this.scene.add(this.signs, this.streetPaint)
     const crowdFile = crowdJson as CrowdFile
     this.crowd = createCrowd(
       this.layout,
@@ -477,7 +485,8 @@ export class Game {
     this.minimap.dispose()
     this.cityMap.dispose()
     this.wordnet.dispose()
-    this.scene.remove(this.foliage.root, this.helicopter.root, this.storefronts, this.lamps.root)
+    this.scene.remove(this.foliage.root, this.helicopter.root, this.storefronts, this.lamps.root, this.sky.mesh, this.streetPaint)
+    this.sky.dispose()
     disposeStoreSigns(this.storefronts)
     this.lamps.dispose()
     this.ambience.dispose()
@@ -635,6 +644,7 @@ export class Game {
     showNearbyTiles(this.storefronts, camX, camZ, reach)
     showNearbyTiles(this.foliage.root, camX, camZ, reach)
     showNearbyTiles(this.lamps.root, camX, camZ, reach)
+    showNearbyTiles(this.streetPaint, camX, camZ, reach)
     this.aimWait -= dt
     if (this.aimWait <= 0 && !this.visit) {
       this.aimWait = 0.4
@@ -1559,6 +1569,9 @@ export class Game {
     this.hemi.intensity = sky.hemiIntensity
     this.skyColor.setHex(sky.background)
     this.fog.color.setHex(sky.fog)
+    this.sky.update(this.renderer, this.scene, sky, pos.x, pos.z)
+    setCityNight(this.city, sky.night)
+    setStorefrontNight(this.storefronts, sky.night)
     const distance = this.settings.distance
     this.fog.near = sky.fogNear * distance
     this.fog.far = Math.max(this.fog.near + 40, sky.fogFar * distance)

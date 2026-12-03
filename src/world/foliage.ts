@@ -17,6 +17,13 @@ export type Plant = {
 }
 
 const TREE_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified'])
+const PALM_STREET =
+  /^(?:(?:North|South|East|West) )?(?:Olive Avenue|Magnolia Boulevard|San Fernando (?:Road|Boulevard))$/
+
+/** Palms belong on the big named streets. Alleys, lots, and frontage roads stay broadleaf. */
+export function palmStreet(name: string): boolean {
+  return PALM_STREET.test(name)
+}
 const ROAD_CELL = 32
 const ROAD_PAD = 2.2
 
@@ -43,14 +50,14 @@ export function placeFoliage(layout: CityLayout, file: FoliageFile, rng: () => n
     return true
   }
 
-  const add = (kind: 'tree' | 'bush', x: number, z: number, scale: number): boolean => {
+  const add = (kind: 'tree' | 'bush', x: number, z: number, scale: number, variant?: number): boolean => {
     if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ) return false
     const minDist = kind === 'tree' ? 7.5 : 2.2
     const radius = kind === 'tree' ? 0.7 : 0.35
     if (!free(x, z, minDist) || hitsBuilding(layout, x, z, radius)) return false
     const plant: Plant = {
       kind,
-      variant: rng() < 0.45 ? 1 : 0,
+      variant: variant ?? (rng() < 0.45 ? 1 : 0),
       x,
       z,
       scale,
@@ -69,6 +76,7 @@ export function placeFoliage(layout: CityLayout, file: FoliageFile, rng: () => n
     if (!spacing || spacing < 4) continue
     const bushOnly = road.kind === 'pedestrian'
     if (!bushOnly && !TREE_KINDS.has(road.kind)) continue
+    const palm = palmStreet(road.name)
     forEachSample(road.pts, spacing, rng() * spacing, (x, z, tx, tz) => {
       const half = road.w / 2
       for (const side of [1, -1]) {
@@ -81,7 +89,7 @@ export function placeFoliage(layout: CityLayout, file: FoliageFile, rng: () => n
         const treeX = x + ox * (half + 4.2)
         const treeZ = z + oz * (half + 4.2)
         if (paved(treeX, treeZ)) continue
-        const planted = add('tree', treeX, treeZ, 0.85 + rng() * 0.5)
+        const planted = add('tree', treeX, treeZ, palm ? 0.92 + rng() * 0.28 : 0.85 + rng() * 0.5, palm ? 2 : undefined)
         if (!planted) add('bush', x + ox * (half + 1.6), z + oz * (half + 1.6), 0.5 + rng() * 0.35)
       }
     })

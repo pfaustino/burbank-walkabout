@@ -1,17 +1,30 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { CityLayout, MapBuilding } from './layout.ts'
+import { ASPHALT_Y, bindSurface, SHOULDER, SIDEWALK_Y } from './surface.ts'
 import { TILE_REACH, TILE_SIZE, tileGroup, tileKeyAt } from './tiles.ts'
+
+type Edge = {
+  ax: number
+  az: number
+  bx: number
+  bz: number
+  ox: number
+  oz: number
+  half: number
+}
 
 type TileBucket = {
   parks: { ring: number[] }[]
   ribbons: { runs: { pts: number[]; width: number }[]; y: number; material: THREE.Material }[]
+  edges: Edge[]
   buildings: MapBuilding[]
   labels: { text: string; x: number; y: number; z: number; width: number }[]
 }
 
 /** Build the blocks near `origin` now. Further tiles are built when `syncCity` runs. */
 export function buildCityMesh(layout: CityLayout): THREE.Group {
+  bindSurface(layout)
   const group = new THREE.Group()
   group.name = 'burbank'
   const { bounds } = layout.file
@@ -30,7 +43,7 @@ export function buildCityMesh(layout: CityLayout): THREE.Group {
     const key = tileKeyAt(x, z)
     let bucket = buckets.get(key)
     if (!bucket) {
-      bucket = { parks: [], ribbons: [], buildings: [], labels: [] }
+      bucket = { parks: [], ribbons: [], edges: [], buildings: [], labels: [] }
       buckets.set(key, bucket)
     }
     return bucket
@@ -41,17 +54,21 @@ export function buildCityMesh(layout: CityLayout): THREE.Group {
     take(cx, cz).parks.push(park)
   }
 
+  const lanePaint = ribbonMaterial(0xd7c15a, 0.7)
+  lanePaint.polygonOffset = true
+  lanePaint.polygonOffsetFactor = -2
+  lanePaint.polygonOffsetUnits = -2
   const ribbons: [runs: { pts: number[]; width: number }[], y: number, material: THREE.Material][] = [
-    [layout.file.roads.map((road) => ({ pts: road.pts, width: road.w + 5.2 })), 0.03, ribbonMaterial(0xcfc6ba, 0.95)],
-    [layout.file.roads.map((road) => ({ pts: road.pts, width: road.w })), 0.05, ribbonMaterial(0x3a3f46, 0.92)],
+    [layout.file.roads.map((road) => ({ pts: road.pts, width: road.w })), ASPHALT_Y, ribbonMaterial(0x3a3f46, 0.94)],
     [
       layout.file.roads
         .filter((road) => road.kind === 'primary' || road.kind === 'secondary')
         .map((road) => ({ pts: road.pts, width: 0.16 })),
-      0.06,
-      ribbonMaterial(0xd7c15a, 0.7),
+      ASPHALT_Y + 0.02,
+      lanePaint,
     ],
   ]
+  queueEdges(layout, take)
   for (const [runs, y, material] of ribbons) {
     for (const part of segmentsByTile(runs)) {
       take(part.x, part.z).ribbons.push({ runs: part.runs, y, material })
@@ -89,9 +106,11 @@ export function buildCityMesh(layout: CityLayout): THREE.Group {
   }
 
   const tiles = new Map<string, THREE.Group>()
-  const grass = new THREE.MeshStandardMaterial({ color: 0x7f9a62, roughness: 1 })
-  const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })
-  const doorMat = new THREE.MeshStandardMaterial({ map: doorTexture(), roughness: 0.72 })
+    const grass = new THREE.MeshStandardMaterial({ color: 0x7f9a62, roughness: 1 })
+    const walkMat = new THREE.MeshStandardMaterial({ map: concreteTexture(), color: 0xd7d1c6, roughness: 0.96 })
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xb3a898, roughness: 0.94 })
+    const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })
+    const doorMat = new THREE.MeshStandardMaterial({ map: doorTexture(), roughness: 0.72 })
   const wallMats = new Map<number, THREE.MeshStandardMaterial>()
   const roadSegs = roadSegments(layout)
 
@@ -114,6 +133,19 @@ export function buildCityMesh(layout: CityLayout): THREE.Group {
       if (!geometry) continue
       const mesh = new THREE.Mesh(geometry, ribbon.material)
       mesh.receiveShadow = true
+      tile.add(mesh)
+    }
+    const curb = edgeGeometry(bucket.edges)
+    if (curb.walk) {
+      const mesh = new THREE.Mesh(curb.walk, walkMat)
+      mesh.receiveShadow = true
+      mesh.castShadow = true
+      tile.add(mesh)
+    }
+    if (curb.curb) {
+      const mesh = new THREE.Mesh(curb.curb, curbMat)
+      mesh.receiveShadow = true
+      mesh.castShadow = true
       tile.add(mesh)
     }
     const roofs: THREE.BufferGeometry[] = []
@@ -149,8 +181,20 @@ export function buildCityMesh(layout: CityLayout): THREE.Group {
     for (const [floors, parts] of walls) {
       let material = wallMats.get(floors)
       if (!material) {
-        material = new THREE.MeshStandardMaterial({ vertexColors: true, map: facadeTexture(floors), roughness: 0.86 })
+        const map = facadeTexture(floors)
+        material = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map,
+          roughness: 0.86,
+          emissive: 0xfff1d6,
+          emissiveMap: windowGlowTexture(floors),
+          emissiveIntensity: 0,
+        })
+        keepWindowColor(material)
         wallMats.set(floors, material)
+        const list = (group.userData.facadeMats as THREE.MeshStandardMaterial[] | undefined) ?? []
+        list.push(material)
+        group.userData.facadeMats = list
       }
       addMerged(tile, parts, material)
     }
@@ -307,6 +351,178 @@ function ribbonGeometry(runs: { pts: number[]; width: number }[], y: number): TH
 
 function ribbonMaterial(color: number, roughness: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide })
+}
+
+/** Sidewalk slabs and the curb face, stopped where a cross street already owns the corner. */
+function queueEdges(layout: CityLayout, take: (x: number, z: number) => TileBucket): void {
+  const roads = layout.file.roads.filter((road) => road.w >= 2 && road.kind !== 'pedestrian')
+  const index = new Map<string, { road: number; x0: number; z0: number; x1: number; z1: number; half: number }[]>()
+  for (let r = 0; r < roads.length; r++) {
+    const road = roads[r]!
+    const half = road.w / 2
+    for (let i = 0; i < road.pts.length - 2; i += 2) {
+      const x0 = road.pts[i] ?? 0
+      const z0 = road.pts[i + 1] ?? 0
+      const x1 = road.pts[i + 2] ?? 0
+      const z1 = road.pts[i + 3] ?? 0
+      const reach = half + 1
+      const minX = Math.floor((Math.min(x0, x1) - reach) / 24)
+      const maxX = Math.floor((Math.max(x0, x1) + reach) / 24)
+      const minZ = Math.floor((Math.min(z0, z1) - reach) / 24)
+      const maxZ = Math.floor((Math.max(z0, z1) + reach) / 24)
+      for (let gx = minX; gx <= maxX; gx++) {
+        for (let gz = minZ; gz <= maxZ; gz++) {
+          const key = `${gx},${gz}`
+          const list = index.get(key) ?? []
+          list.push({ road: r, x0, z0, x1, z1, half })
+          index.set(key, list)
+        }
+      }
+    }
+  }
+  const blocked = (x: number, z: number, road: number): boolean => {
+    const list = index.get(`${Math.floor(x / 24)},${Math.floor(z / 24)}`)
+    if (!list) return false
+    for (const seg of list) {
+      if (seg.road === road) continue
+      if (distToSegment(x, z, seg.x0, seg.z0, seg.x1, seg.z1) < seg.half - 0.35) return true
+    }
+    return false
+  }
+  for (let r = 0; r < roads.length; r++) {
+    const road = roads[r]!
+    const half = road.w / 2
+    for (let i = 0; i < road.pts.length - 2; i += 2) {
+      const ax = road.pts[i] ?? 0
+      const az = road.pts[i + 1] ?? 0
+      const bx = road.pts[i + 2] ?? 0
+      const bz = road.pts[i + 3] ?? 0
+      const dx = bx - ax
+      const dz = bz - az
+      const len = Math.hypot(dx, dz)
+      if (len < 0.8) continue
+      const ux = dx / len
+      const uz = dz / len
+      const parts = Math.max(1, Math.ceil(len / 18))
+      for (let p = 0; p < parts; p++) {
+        const t0 = p / parts
+        const t1 = (p + 1) / parts
+        const sx = ax + dx * t0
+        const sz = az + dz * t0
+        const ex = ax + dx * t1
+        const ez = az + dz * t1
+        for (const side of [1, -1]) {
+          const ox = -uz * side
+          const oz = ux * side
+          const mx = (sx + ex) / 2 + ox * (half + 0.4)
+          const mz = (sz + ez) / 2 + oz * (half + 0.4)
+          if (blocked(mx, mz, r)) continue
+          const midX = (sx + ex) / 2 + ox * (half + SHOULDER * 0.5)
+          const midZ = (sz + ez) / 2 + oz * (half + SHOULDER * 0.5)
+          take(midX, midZ).edges.push({ ax: sx, az: sz, bx: ex, bz: ez, ox, oz, half })
+        }
+      }
+    }
+  }
+}
+
+function distToSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax
+  const dz = bz - az
+  const len2 = dx * dx + dz * dz
+  if (len2 < 1e-6) return Math.hypot(x - ax, z - az)
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2))
+  return Math.hypot(x - (ax + dx * t), z - (az + dz * t))
+}
+
+function edgeGeometry(edges: Edge[]): { walk: THREE.BufferGeometry | null; curb: THREE.BufferGeometry | null } {
+  const walkPos: number[] = []
+  const walkUv: number[] = []
+  const curbPos: number[] = []
+  for (const edge of edges) {
+    const len = Math.hypot(edge.bx - edge.ax, edge.bz - edge.az)
+    const ix = edge.ox * edge.half
+    const iz = edge.oz * edge.half
+    const ox = edge.ox * (edge.half + SHOULDER)
+    const oz = edge.oz * (edge.half + SHOULDER)
+    const isx = edge.ax + ix
+    const isz = edge.az + iz
+    const osx = edge.ax + ox
+    const osz = edge.az + oz
+    const oex = edge.bx + ox
+    const oez = edge.bz + oz
+    const iex = edge.bx + ix
+    const iez = edge.bz + iz
+    const y = SIDEWALK_Y
+    walkPos.push(isx, y, isz, osx, y, osz, oex, y, oez, isx, y, isz, oex, y, oez, iex, y, iez)
+    const u1 = len / 1.55
+    walkUv.push(0, 0, 0, 1, u1, 1, 0, 0, u1, 1, u1, 0)
+    const y0 = ASPHALT_Y
+    curbPos.push(isx, y0, isz, iex, y0, iez, iex, y, iez, isx, y0, isz, iex, y, iez, isx, y, isz)
+  }
+  return { walk: meshFrom(walkPos, walkUv), curb: meshFrom(curbPos) }
+}
+
+function meshFrom(positions: number[], uvs?: number[]): THREE.BufferGeometry | null {
+  if (positions.length === 0) return null
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  if (uvs) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function concreteTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, 64, 64)
+    ctx.fillStyle = '#c9c2b6'
+    ctx.fillRect(0, 30, 64, 3)
+    ctx.fillRect(0, 0, 3, 64)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.needsUpdate = true
+  return texture
+}
+
+/** Street lamps and store glass follow the same night amount. `night` is 0 at noon and 1 after dark. */
+export function setCityNight(root: THREE.Object3D, night: number): void {
+  const mats = root.userData.facadeMats as THREE.MeshStandardMaterial[] | undefined
+  if (!mats) return
+  const glow = Math.max(0, Math.min(1, night)) * 0.85
+  for (const mat of mats) {
+    if (mat.emissiveIntensity === glow) continue
+    mat.emissiveIntensity = glow
+  }
+}
+
+/** Wall tint stays off the glass. The window pixels are the dark part of the facade texture. */
+function keepWindowColor(material: THREE.MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'void main() {\nfloat wallMask = 1.0;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         #ifdef USE_MAP
+           wallMask = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+         #endif`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+           diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, smoothstep(0.46, 0.7, wallMask));
+         #endif`,
+      )
+  }
+  material.customProgramCacheKey = () => 'facade-window-tint'
 }
 
 function shortRoad(name: string): string {
@@ -482,12 +698,14 @@ function facadeTexture(floors: number): THREE.CanvasTexture {
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     for (let floor = 0; floor < floors; floor++) {
       const y = floor * row
-      ctx.fillStyle = '#5d6c78'
+      ctx.fillStyle = '#3e5160'
       ctx.fillRect(10, y + 16, 18, 28)
       ctx.fillRect(36, y + 16, 18, 28)
       ctx.fillStyle = '#ddd8d0'
       ctx.fillRect(0, y + row - 4, canvas.width, 4)
     }
+    ctx.fillStyle = '#d2d2d2'
+    ctx.fillRect(0, canvas.height - 8, canvas.width, 8)
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -495,6 +713,39 @@ function facadeTexture(floors: number): THREE.CanvasTexture {
   texture.wrapT = THREE.ClampToEdgeWrapping
   texture.needsUpdate = true
   facadeCache.set(floors, texture)
+  return texture
+}
+
+/** A few warm panes. The ground floor stays dark so a shop window can sit in front of it. */
+function windowGlowTexture(floors: number): THREE.CanvasTexture {
+  const cached = glowCache.get(floors)
+  if (cached) return cached
+  const row = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = row * floors
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    for (let floor = 0; floor < floors; floor++) {
+      if (floor === floors - 1 && floors > 1) continue
+      const y = floor * row
+      const panes = [10, 36]
+      for (let pane = 0; pane < panes.length; pane++) {
+        const n = Math.imul((floor + 1) * 2 + pane, 2246822519) >>> 0
+        if (n % 5 > 1) continue
+        ctx.fillStyle = '#ffc56a'
+        ctx.fillRect(panes[pane]!, y + 16, 18, 28)
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.ClampToEdgeWrapping
+  texture.needsUpdate = true
+  glowCache.set(floors, texture)
   return texture
 }
 
@@ -658,3 +909,4 @@ function pointInRing(x: number, z: number, ring: readonly number[]): boolean {
 }
 
 const facadeCache = new Map<number, THREE.CanvasTexture>()
+const glowCache = new Map<number, THREE.CanvasTexture>()

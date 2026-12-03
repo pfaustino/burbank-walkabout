@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { CityLayout, MapBuilding } from './layout.ts'
+import { SIDEWALK_Y } from './surface.ts'
 import { sealTiles, tileGroup } from './tiles.ts'
 
 export type Business = {
@@ -87,8 +88,11 @@ export function buildStoreSigns(layout: CityLayout, businesses: readonly Busines
   const group = new THREE.Group()
   group.name = 'storefronts'
   const materials = new Map<string, THREE.MeshStandardMaterial>()
+  const awnings = new Map<number, THREE.MeshStandardMaterial>()
   const geometries = new Map<string, THREE.PlaneGeometry>()
   const tiles = new Map<string, THREE.Group>()
+  const glassMat = shopGlass()
+  group.userData.glassMats = [glassMat]
   for (const sign of planStoreSigns(layout, businesses)) {
     const key = `${sign.color}:${sign.name}`
     let mat = materials.get(key)
@@ -120,10 +124,38 @@ export function buildStoreSigns(layout: CityLayout, businesses: readonly Busines
     back.position.z = -0.02
     back.scale.x = -1
     board.add(front, back)
-    tileGroup(group, tiles, sign.x, sign.z).add(board)
+    const tile = tileGroup(group, tiles, sign.x, sign.z)
+    tile.add(board)
+    const ox = Math.sin(sign.yaw)
+    const oz = Math.cos(sign.yaw)
+    let cloth = awnings.get(sign.color)
+    if (!cloth) {
+      cloth = new THREE.MeshStandardMaterial({ color: sign.color, roughness: 0.82 })
+      awnings.set(sign.color, cloth)
+    }
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(sign.width, 0.07, 1.05), cloth)
+    awning.position.set(sign.x + ox * 0.48, sign.y - height * 0.5 - 0.06, sign.z + oz * 0.48)
+    awning.rotation.y = sign.yaw
+    awning.castShadow = true
+    awning.receiveShadow = true
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(sign.width, 2.15), glassMat)
+    pane.position.set(sign.x, SIDEWALK_Y + 1.2, sign.z)
+    pane.rotation.y = sign.yaw
+    tile.add(awning, pane)
   }
   sealTiles(tiles)
   return group
+}
+
+/** Shop glass warms up after dark. `night` is 0 at noon and 1 after sunset. */
+export function setStorefrontNight(root: THREE.Object3D, night: number): void {
+  const mats = root.userData.glassMats as THREE.MeshStandardMaterial[] | undefined
+  if (!mats) return
+  const glow = 0.12 + Math.max(0, Math.min(1, night)) * 0.9
+  for (const mat of mats) {
+    if (mat.emissiveIntensity === glow) continue
+    mat.emissiveIntensity = glow
+  }
 }
 
 export function disposeStoreSigns(group: THREE.Group): void {
@@ -142,6 +174,53 @@ export function disposeStoreSigns(group: THREE.Group): void {
     mapped.map?.dispose()
     material.dispose()
   }
+}
+
+function shopGlass(): THREE.MeshStandardMaterial {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 96
+  const ctx = canvas.getContext('2d')
+  const glow = document.createElement('canvas')
+  glow.width = 64
+  glow.height = 96
+  const lit = glow.getContext('2d')
+  if (ctx && lit) {
+    ctx.fillStyle = '#16303c'
+    ctx.fillRect(0, 0, 64, 96)
+    ctx.strokeStyle = '#d9d3c6'
+    ctx.lineWidth = 3
+    ctx.strokeRect(6, 6, 52, 58)
+    ctx.beginPath()
+    ctx.moveTo(32, 6)
+    ctx.lineTo(32, 64)
+    ctx.moveTo(6, 35)
+    ctx.lineTo(58, 35)
+    ctx.stroke()
+    ctx.fillStyle = '#2a211c'
+    ctx.fillRect(22, 66, 20, 28)
+    lit.fillStyle = '#000000'
+    lit.fillRect(0, 0, 64, 96)
+    lit.fillStyle = '#ffd7a1'
+    lit.fillRect(8, 8, 22, 25)
+    lit.fillRect(34, 8, 22, 25)
+    lit.fillRect(8, 37, 22, 24)
+    lit.globalAlpha = 0.35
+    lit.fillRect(34, 37, 22, 24)
+  }
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  const emissiveMap = new THREE.CanvasTexture(glow)
+  emissiveMap.colorSpace = THREE.SRGBColorSpace
+  return new THREE.MeshStandardMaterial({
+    map,
+    color: 0xffffff,
+    roughness: 0.16,
+    metalness: 0.42,
+    emissive: 0xffffff,
+    emissiveMap,
+    emissiveIntensity: 0.12,
+  })
 }
 
 function placeSign(building: MapBuilding, wall: Wall, spot: { name: string; along: number; width: number }): StoreSign {

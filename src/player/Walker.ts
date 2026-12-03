@@ -5,6 +5,7 @@ import { createFigure, type Figure } from '../actors/figure.ts'
 import { shirtForName } from '../net/protocol.ts'
 import { BodyGrid, hitsBody, overlapsCapsule, pushOutOf, type Disc } from '../traffic/bodies.ts'
 import { BODY_RADIUS, hitsBuilding, slide, type CityLayout } from '../world/layout.ts'
+import { ASPHALT_Y, surfaceY } from '../world/surface.ts'
 
 const DIST_MIN = 3.2
 const DIST_MAX = 16
@@ -341,14 +342,15 @@ export class Walker {
       this.mesh.rotation.y = Math.atan2(worldX, worldZ)
     }
 
+    const ground = surfaceY(this.mesh.position.x, this.mesh.position.z)
     if (this.grounded) {
-      this.mesh.position.y = 0
+      this.mesh.position.y = ground
       this.velocityY = 0
     } else {
       this.velocityY -= playerJson.gravity * dt
       this.mesh.position.y += this.velocityY * dt
-      if (this.mesh.position.y <= 0) {
-        this.mesh.position.y = 0
+      if (this.mesh.position.y <= ground) {
+        this.mesh.position.y = ground
         this.velocityY = 0
         this.grounded = true
       }
@@ -427,6 +429,7 @@ export class Walker {
       this.carSpeed *= 0.35
     }
     this.mesh.rotation.y = this.carYaw
+    this.mesh.position.y = ASPHALT_Y
     if (!this.dragging) this.yaw = dampAngle(this.yaw, this.carYaw + Math.PI, 1 - Math.exp(-dt * 4))
     return Math.abs(this.carSpeed)
   }

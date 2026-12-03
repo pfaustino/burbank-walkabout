@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { staysDrawn, type DrawSpot } from '../world/drawRange.ts'
+import { ASPHALT_Y } from '../world/surface.ts'
 import type { CarModel } from './trafficSim.ts'
 
 export type CarDesc = {
@@ -104,8 +105,8 @@ export class CarSet {
       const pz = car.root.position.z
       beam.visible = true
       beam.intensity = this.night * 28
-      beam.position.set(px + fx * pose.z, pose.y, pz + fz * pose.z)
-      beam.target.position.set(px + fx * (pose.z + 14), 0.15, pz + fz * (pose.z + 14))
+      beam.position.set(px + fx * pose.z, pose.y + ASPHALT_Y, pz + fz * pose.z)
+      beam.target.position.set(px + fx * (pose.z + 14), 0.15 + ASPHALT_Y, pz + fz * (pose.z + 14))
     }
   }
 
@@ -125,7 +126,7 @@ export class CarSet {
       const show = !view || desc.id === snapId || staysDrawn(desc.x, desc.z, view.x, view.z, view.reach, car.shown)
       car.shown = show
       if (!show) {
-        root.position.set(desc.x, 0, desc.z)
+        root.position.set(desc.x, ASPHALT_Y, desc.z)
         root.rotation.y = desc.yaw
         car.yaw = desc.yaw
         if (root.parent) this.scene.remove(root)
@@ -134,7 +135,7 @@ export class CarSet {
       if (!root.parent) this.scene.add(root)
       paintTails(car.tails, car.brakes, desc.braking === true)
       if (desc.id === snapId) {
-        root.position.set(desc.x, 0, desc.z)
+        root.position.set(desc.x, ASPHALT_Y, desc.z)
         root.rotation.y = desc.yaw
         car.yaw = desc.yaw
       } else {
@@ -142,11 +143,12 @@ export class CarSet {
         const dz = desc.z - root.position.z
         // A recycled car can jump hundreds of metres. Chasing that gap looks like a teleport.
         if (dx * dx + dz * dz > 36 * 36) {
-          root.position.set(desc.x, 0, desc.z)
+          root.position.set(desc.x, ASPHALT_Y, desc.z)
           root.rotation.y = desc.yaw
           car.yaw = desc.yaw
         } else {
           root.position.x += dx * k
+          root.position.y = ASPHALT_Y
           root.position.z += dz * k
           car.yaw = dampAngle(car.yaw, desc.yaw, k)
           root.rotation.y = car.yaw
@@ -174,7 +176,7 @@ export class CarSet {
     const root = source.clone(true)
     root.userData.model = desc.model
     root.userData.color = desc.color
-    root.position.set(desc.x, 0, desc.z)
+    root.position.set(desc.x, ASPHALT_Y, desc.z)
     root.rotation.y = desc.yaw
     const mats: THREE.Material[] = []
     const lamps: THREE.MeshStandardMaterial[] = []
@@ -204,6 +206,8 @@ export class CarSet {
           }
         } else if (paint && copy instanceof THREE.MeshStandardMaterial && !KEEP.has(copy.name)) {
           copy.color.set(desc.color)
+          if (copy.metalness < 0.2) copy.metalness = 0.28
+          if (copy.roughness > 0.62) copy.roughness = 0.42
         }
         return copy
       })

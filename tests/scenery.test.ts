@@ -9,7 +9,9 @@ import { buildNetwork } from '../src/traffic/network.ts'
 import { createSeededRng } from '../src/util/seededRng.ts'
 import { minimapDelta } from '../src/ui/Minimap.ts'
 import { helicopterPose, tourOver } from '../src/world/helicopterSim.ts'
-import { placeFoliage, placeParkGrass, type FoliageFile } from '../src/world/foliage.ts'
+import { palmStreet, placeFoliage, placeParkGrass, type FoliageFile } from '../src/world/foliage.ts'
+import { planStreetPaint } from '../src/world/streetPaint.ts'
+import { ASPHALT_Y, bindSurface, SIDEWALK_Y, surfaceY } from '../src/world/surface.ts'
 import { buildLayout, hitsBuilding, type MapFile } from '../src/world/layout.ts'
 
 const layout = buildLayout(mapJson as MapFile)
@@ -35,6 +37,49 @@ describe('downtown scenery', () => {
     const park = layout.file.parks[0]
     expect(park).toBeTruthy()
     expect(plants.some((plant) => pointInRing(plant.x, plant.z, park!.ring))).toBe(true)
+  })
+
+  it('plants palms on Olive, Magnolia, and San Fernando', () => {
+    const plants = placeFoliage(layout, foliageJson as FoliageFile, createSeededRng(4))
+    const palms = plants.filter((plant) => plant.variant === 2)
+    expect(palms.length).toBeGreaterThan(40)
+    for (const palm of palms) {
+      expect(palm.kind).toBe('tree')
+      expect(besidePalmStreet(palm.x, palm.z)).toBe(true)
+    }
+    expect(plants.some((plant) => plant.kind === 'tree' && plant.variant !== 2)).toBe(true)
+  })
+
+  it('steps off the curb onto the asphalt', () => {
+    bindSurface(layout)
+    const road = layout.file.roads.find((entry) => entry.name === 'Olive Avenue' && entry.kind === 'primary' && entry.pts.length > 8)
+    expect(road).toBeTruthy()
+    let found = false
+    for (let i = 0; i < road!.pts.length - 2; i += 2) {
+      const ax = road!.pts[i] ?? 0
+      const az = road!.pts[i + 1] ?? 0
+      const bx = road!.pts[i + 2] ?? 0
+      const bz = road!.pts[i + 3] ?? 0
+      const len = Math.hypot(bx - ax, bz - az) || 1
+      const mx = (ax + bx) / 2
+      const mz = (az + bz) / 2
+      const ox = -(bz - az) / len
+      const oz = (bx - ax) / len
+      if (surfaceY(mx, mz) !== ASPHALT_Y) continue
+      if (surfaceY(mx + ox * (road!.w / 2 + 1.2), mz + oz * (road!.w / 2 + 1.2)) !== SIDEWALK_Y) continue
+      found = true
+      break
+    }
+    expect(found).toBe(true)
+  })
+
+  it('paints a crosswalk at a signal', () => {
+    const marks = planStreetPaint(layout, network.signals)
+    expect(marks.length).toBeGreaterThan(500)
+    const signal = network.signals.find((entry) => entry.heads.length >= 2)
+    expect(signal).toBeTruthy()
+    expect(marks.some((mark) => Math.hypot(mark.x - signal!.x, mark.z - signal!.z) < 22)).toBe(true)
+    expect(marks.every((mark) => mark.across >= 4 && mark.along > 0.2)).toBe(true)
   })
 
   it('fills park lawns with grass and leaves the paths bare', () => {
@@ -145,6 +190,21 @@ describe('downtown scenery', () => {
     expect(east.y).toBeCloseTo(0)
   })
 })
+
+function besidePalmStreet(x: number, z: number): boolean {
+  for (const road of layout.file.roads) {
+    if (!palmStreet(road.name) || road.w < 2) continue
+    const limit = road.w / 2 + 8
+    for (let i = 0; i < road.pts.length - 2; i += 2) {
+      const ax = road.pts[i] ?? 0
+      const az = road.pts[i + 1] ?? 0
+      const bx = road.pts[i + 2] ?? 0
+      const bz = road.pts[i + 3] ?? 0
+      if (distToSegment(x, z, ax, az, bx, bz) < limit) return true
+    }
+  }
+  return false
+}
 
 function tuftOnPath(x: number, z: number): boolean {
   const list = pathGrid().get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`)

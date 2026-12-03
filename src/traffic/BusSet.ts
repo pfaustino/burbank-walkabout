@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { staysDrawn, type DrawSpot } from '../world/drawRange.ts'
+import { ASPHALT_Y } from '../world/surface.ts'
 
 type BusView = {
   root: THREE.Group
@@ -39,13 +40,13 @@ export class BusSet {
       const show = !view || staysDrawn(desc.x, desc.z, view.x, view.z, view.reach, bus.shown)
       bus.shown = show
       if (!show) {
-        bus.root.position.set(desc.x, 0, desc.z)
+        bus.root.position.set(desc.x, ASPHALT_Y, desc.z)
         bus.root.rotation.y = desc.yaw
         if (bus.root.parent) this.scene.remove(bus.root)
         continue
       }
       if (!bus.root.parent) this.scene.add(bus.root)
-      bus.root.position.set(desc.x, 0, desc.z)
+      bus.root.position.set(desc.x, ASPHALT_Y, desc.z)
       bus.root.rotation.y = desc.yaw
       const spin = (desc.speed * dt) / 0.46
       for (const wheel of bus.wheels) wheel.rotation.x += spin
@@ -84,9 +85,9 @@ export class BusSet {
 
 function spawn(desc: BusDesc): BusView {
   const root = busTemplate().clone(true)
-  root.position.set(desc.x, 0, desc.z)
+  root.position.set(desc.x, ASPHALT_Y, desc.z)
   root.rotation.y = desc.yaw
-  const paint = new THREE.MeshStandardMaterial({ color: desc.color, roughness: 0.55, metalness: 0.04 })
+  const paint = new THREE.MeshStandardMaterial({ color: desc.color, roughness: 0.42, metalness: 0.22 })
   const wheels: THREE.Object3D[] = []
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return
