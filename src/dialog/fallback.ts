@@ -82,5 +82,16 @@ export function localReply(speaker: LocalSpeaker, text: string, place: string): 
     return 'If you want shade and food, sit outside Town Center. Otherwise Olive is the nicer walk.'
   }
 
-  return `I'm heading along ${place}.`
+  return engage(speaker, text, place)
+}
+
+/** The street script has no fact for this. Still answer the thing they said. */
+function engage(speaker: LocalSpeaker, text: string, place: string): string {
+  const said = text.trim().replace(/\s+/g, ' ')
+  const bit = said.length > 80 ? `${said.slice(0, 79)}…` : said
+  if (speaker.id === 'sam') return `I heard you. ${bit}`
+  const manner = talkManner(speaker.id)
+  if (manner === 'brief') return `${bit} I'm on ${place}, and I'm listening.`
+  if (manner === 'warm') return `I'll talk about that. ${bit}`
+  return `All right. ${bit}`
 }

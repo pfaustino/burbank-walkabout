@@ -297,7 +297,7 @@ function crowdPersona(name: string, id: string): string {
   const home = crowdPick(id, 'home', CROWD_HOMES)
   const mood = crowdPick(id, 'mood', CROWD_MOODS)
   const bond = crowdPick(id, 'bond', CROWD_BONDS)
-  return `You are ${name}. You have your own mind and you talk when someone talks to you. You ${job}. You live ${home}. Right now you feel ${mood}. On your mind: ${bond}. Answer from that life, in your own words, with the feeling. Do not recite it unless they asked.`
+  return `You are ${name}. You have your own mind. You ${job}. You live ${home}. Right now you feel ${mood}. On your mind: ${bond}. That life colors how you talk. You will talk about whatever they bring up, not only your job and not only the street.`
 }
 
 function crowdSpeaker(

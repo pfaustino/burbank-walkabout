@@ -255,7 +255,7 @@ export function atBuilding(building: MapBuilding, x: number, z: number, reach: n
 
 export function interiorPersona(person: InteriorPerson, title: string): string {
   const role = person.role.replace(/^I\b/, 'You')
-  return `You are ${person.name}. ${role} You are inside ${title} in Burbank, and you are staying here. Answer from that life, in your own words. Do not recite it unless they asked.`
+  return `You are ${person.name}. ${role} You are inside ${title} in Burbank, and you are staying here. You will talk about whatever they bring up. This room is where you are, not the only subject you can hold.`
 }
 
 export function indoorReply(person: { id: string; name: string; role: string }, text: string, place: string): string {
@@ -268,9 +268,7 @@ export function indoorReply(person: { id: string; name: string; role: string }, 
   if (/how are you|how'?s it going|hows it going|what'?s up|whats up/.test(q)) {
     return `All right. ${person.role}`
   }
-  const street = localReply(person, text, place)
-  if (street.startsWith("I'm heading along")) return `${person.role} It's quiet in ${place} right now.`
-  return street
+  return localReply(person, text, place)
 }
 
 export function createInterior(index: number, building: MapBuilding, businesses: readonly Business[]): InteriorScene {

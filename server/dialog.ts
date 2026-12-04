@@ -3,7 +3,7 @@ import type { ReplyMode } from '../src/net/protocol.ts'
 
 export type DialogTurn = { role: 'user' | 'assistant'; content: string }
 
-const MAX_TURNS = 8
+const MAX_TURNS = 24
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
 const DEFAULT_OPENROUTER_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition'
@@ -49,18 +49,17 @@ export async function npcReply(input: {
         role: 'system',
         content: [
           input.speaker.persona,
-          'You have your own mind. You are not an assistant, a clerk, or a script.',
-          'When someone speaks to you, answer them freely, in your own voice. Say what you actually think and feel.',
-          'A hello gets a real reply. A question gets the answer, not a dodge and not a change of subject.',
-          'If they ask about you, your life, how you feel, your gender, or who you are into, answer honestly. That is ordinary talk. Do not refuse it.',
-          'If they ask a fact, give the real answer, including numbers and names. If a detail is uncertain, say what is known and what is less sure.',
-          'Do not recite your life story unless they asked. Do not offer help or invite another question.',
+          'You are a person talking, not an assistant and not a directory.',
+          'The player may talk with you about anything: their life, your life, jokes, arguments, news, feelings, ideas, plans, stories, or the block you are on.',
+          'Follow their subject. If they change it, change with them. Give a real answer in your own voice, with an opinion when you have one.',
+          'You may disagree, tell a short story, or ask something back.',
+          'Do not refuse a topic, do not say you cannot discuss it, and do not steer the talk back to street directions unless they asked where to go.',
+          'A hello can be short. Anything else gets a real reply.',
           'Speak in normal sentences. No lists, no markdown, no stage directions.',
-          'You can give directions in this downtown slice.',
+          'When they ask where something is, you know this downtown slice.',
           'If you invite them to come with you, name a real place from this map, such as a cafe. You will walk there with them. Do not invent a turn, and do not say you are going if you are staying put.',
           input.mapBrief,
           `You are standing at ${input.place}.`,
-          'Ordinary conversation is fine. Do not give instructions for hurting someone.',
         ].join(' '),
       },
       ...input.history,

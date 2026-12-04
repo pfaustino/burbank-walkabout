@@ -15,6 +15,13 @@ describe('talk', () => {
     expect(localReply({ id: 'c1', name: 'Pat' }, 'How are you?', 'Olive Avenue')).not.toMatch(/^Hey|^Hi/)
   })
 
+  it('answers an off-topic line instead of walking off', () => {
+    const line = localReply({ id: 'june', name: 'June Alvarez' }, 'What do you think about the new Star Wars?', 'Olive Avenue')
+    expect(line).toContain('Star Wars')
+    expect(line.startsWith("I'm heading along")).toBe(false)
+    expect(localReply({ id: 'sam', name: 'Sam Reyes' }, 'Tell me about your weekend.', 'Olive Avenue')).toContain('weekend')
+  })
+
   it('answers City Hall from the local script', () => {
     const line = localReply({ id: 'june', name: 'June Alvarez' }, 'Where is City Hall?', 'Olive Avenue')
     expect(line).toContain('Olive Avenue')
